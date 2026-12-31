@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.BoolAsNumberIndicator;
 import org.ta4j.core.num.Num;
 
 /**
@@ -53,7 +54,10 @@ import org.ta4j.core.num.Num;
  * the {@code BarSeries} parameter is filled from the series of the expression,
  * so it is not an argument of the call. The function name is the class simple
  * name without the trailing {@code Indicator}, upper-cased. Names that are
- * already registered (built-ins, aliases) are never overwritten.
+ * already registered (built-ins, aliases) are never overwritten. Classes that
+ * signal {@code Boolean} (candle patterns, trends) are scanned as well; their
+ * result is encoded by {@link BoolAsNumberIndicator} as 1 (true), 0 (false) and
+ * -1 (not judged yet), because an expression only carries numbers.
  */
 final class FunctionRegistry {
 
@@ -242,7 +246,10 @@ final class FunctionRegistry {
         if (!simple.endsWith("Indicator") || simple.startsWith("Abstract") || simple.contains("Test")) {
             return false;
         }
-        return Indicator.class.isAssignableFrom(c) && indicatorTypeArgument(c) == Num.class;
+        Class<?> signalType = indicatorTypeArgument(c);
+        // a Boolean signal is exposed through the numeric encoding of
+        // BoolAsNumberIndicator
+        return Indicator.class.isAssignableFrom(c) && (signalType == Num.class || signalType == Boolean.class);
     }
 
     private static String deriveName(Class<?> c) {
@@ -313,13 +320,19 @@ final class FunctionRegistry {
      */
     private static Variant toVariant(Class<?> c, Constructor<?> ctor) {
         Class<?>[] parameterTypes = ctor.getParameterTypes();
+        Type[] genericParameterTypes = ctor.getGenericParameterTypes();
         List<ArgumentKind> kinds = new ArrayList<>();
         List<Class<?>> inputTypes = new ArrayList<>();
-        for (Class<?> parameterType : parameterTypes) {
+        for (int i = 0; i < parameterTypes.length; i++) {
+            Class<?> parameterType = parameterTypes[i];
             if (parameterType == BarSeries.class) {
                 continue;
             }
             if (Indicator.class.isAssignableFrom(parameterType)) {
+                Class<?> argument = indicatorArgumentOf(parameterType, genericParameterTypes[i]);
+                if (argument != null && argument != Num.class) {
+                    return null; // an expression only carries Num series, e.g. no Indicator<Boolean>
+                }
                 kinds.add(ArgumentKind.INDICATOR);
                 inputTypes.add(parameterType);
             } else if (parameterType == int.class) {
@@ -329,6 +342,7 @@ final class FunctionRegistry {
                 return null;
             }
         }
+        boolean booleanSignal = indicatorTypeArgument(c) == Boolean.class;
         ExpressionFunction function = (args, series) -> {
             Object[] initArgs = new Object[parameterTypes.length];
             int argIndex = 0;
@@ -342,7 +356,9 @@ final class FunctionRegistry {
                 }
             }
             try {
-                return (Indicator<Num>) ctor.newInstance(initArgs);
+                Indicator<?> indicator = (Indicator<?>) ctor.newInstance(initArgs);
+                return booleanSignal ? new BoolAsNumberIndicator((Indicator<Boolean>) indicator)
+                        : (Indicator<Num>) indicator;
             } catch (InstantiationException | IllegalAccessException e) {
                 throw new ExpressionValidationException(
                         "cannot instantiate " + c.getSimpleName() + ": " + e.getMessage());
@@ -356,6 +372,23 @@ final class FunctionRegistry {
         };
         int arity = kinds.size();
         return new Variant(kinds, inputTypes, arity, arity, function);
+    }
+
+    /**
+     * @param parameterType        the raw type of a constructor parameter
+     * @param genericParameterType the declared type of the same parameter
+     * @return the type a parameter of type {@code Indicator<X} signals ({@code Num}
+     *         for a price series; a concrete class such as {@code RSIIndicator} is
+     *         asked for its own signal type), or {@code null} when the type is not
+     *         spelled out (a raw or generic {@code Indicator}, which is treated as
+     *         a {@code Num} series)
+     */
+    private static Class<?> indicatorArgumentOf(Class<?> parameterType, Type genericParameterType) {
+        if (genericParameterType instanceof ParameterizedType type && rawType(type) == Indicator.class
+                && type.getActualTypeArguments()[0] instanceof Class<?> argument) {
+            return argument;
+        }
+        return parameterType == Indicator.class ? null : indicatorTypeArgument(parameterType);
     }
 
     private static boolean supportedSignature(Class<?>[] parameterTypes) {

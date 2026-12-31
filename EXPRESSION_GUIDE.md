@@ -3,7 +3,7 @@
 Документ описывает, как писать строки-выражения для `org.ta4j.core.indicators.expression.ExpressionIndicator`: синтаксис, как разрешаются имена и параметры, какие функции доступны и какие аргументы каждая требует.
 
 Списки функций и форм в разделе 8 сверены с фактическим реестром движка (`ExpressionIndicator.getFunctionNames()` и
-`ExpressionIndicator.getFunctionSignatures()`): **280 имён, 383 формы**.
+`ExpressionIndicator.getFunctionSignatures()`): **307 имён, 429 форм**.
 
 ---
 
@@ -133,7 +133,7 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))                     // уровень �
 
 ---
 
-## 5. Сравнения и логика (результат 1/0)
+## 5. Сравнения и логика (результат 1 / 0 / −1)
 
 | Оператор | Синонимы | Арность |
 |---|---|---|
@@ -143,17 +143,36 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))                     // уровень �
 | `<=` | `LessOrEqual`, `A<=B` | 2 |
 | `=` | `Equal`, `A=B` | 2 (точное равенство double) |
 | `!=` | `NotEqual`, `A!=B`, `A<>B` | 2 |
-| `And` | | 2+ (все ненулевые) |
-| `Or` | | 2+ (хотя бы один ненулевой) |
+| `And` | | 2+ (сворачивает по Клини: 0 побеждает −1) |
+| `Or` | | 2+ (сворачивает по Клини: 1 побеждает −1) |
 | `Not` | | 1 |
 | `Xor`, `Nand`, `Nor` | | 2 |
+| `Mask` | | 1 — классическая маска 1/0 |
+| `CrossesAbove(x, y)`, `CrossesBelow(x, y)` | | 2 — 1 в баре пересечения |
+
+Три состояния: **1 — истина, 0 — ложь, −1 — «неизвестно»**. Операнд читается так: `NaN` и `−1` — неизвестно, `0` — ложь, любое другое число — истина (как и раньше). Неизвестно возникает, когда значение ещё нельзя вычислить: операнд `NaN` (индикатор на прогреве, либо он обёрнут в `Unstable(x, n)`), или булев индикатор ещё не прогрет. Именно поэтому у `−1` отдельное значение: «паттерна нет» (`0`) и «паттерн на этом баре не судится» (`−1`) — разные сигналы.
+
+Логика трёхзначная (логика Клини): неизвестное участвует в решении, только когда известных значений уже не хватает.
+
+| Операнды | `And` | `Or` |
+|---|---|---|
+| истина и истина | 1 | 1 |
+| истина и ложь | 0 | 1 |
+| истина и неизвестно | −1 | 1 |
+| ложь и неизвестно | 0 | −1 |
+| неизвестно и неизвестно | −1 | −1 |
+
+`Not` меняет 1 и 0 местами, а −1 оставляет −1; `Nand` и `Nor` — это `Not` от `And` и `Or`.
+
+В арифметике `−1` — обычное число, поэтому `condition * position` на прогреве даст −position. Для маски используйте `Mask(cond)`: 1 только при истине, иначе 0, то есть классическое поведение «неизвестно = ложь».
 
 Скобочная форма `>`/`>=`/`<`/`<=`/`=`/`!=` работает и как функция (`>(Close, 1)`), и в lisp-нотации (`(> Close 1)`), но только со скобками вокруг вызова. Стандарт для правил — форма `A<op>B(...)`: она односложна и не ломается при смешении нотаций.
 
-Пересечение уровня (crossover) отдельным оператором не задаётся — эмулируется через `Lag`:
+Пересечение уровня (crossover) встроено: `CrossesAbove(x, y)` даёт 1 на баре, когда `x` пересёк `y` снизу вверх, `CrossesBelow` — сверху вниз. Это `CrossIndicator` ta4j: пересечением считается переход через строгое неравенство, прогоны равенства пропускаются. Вручную то же самое собирается через `Lag`:
 
 ```
-// X пересёк уровень L снизу вверх на текущем баре
+CrossesAbove(EMA(Close, 12), EMA(Close, 26))
+// то же вручную (без пропуска равных значений)
 And(A>B(X, L), A<=B(Lag(X, 1), L))
 ```
 
@@ -267,6 +286,34 @@ XY-регрессия двух серий (все 3 аргумента — `x, y
 XYRegressionR(Close, TypicalPrice, 20)
 ```
 
+### Сигналы: свечи, тренды, Renko, пересечения (1 / 0 / −1)
+
+Это булевы индикаторы ta4j, переведённые в число (`BoolAsNumberIndicator`): 1 — сигнал есть, 0 — сигнала нет, −1 — бар ещё не судится (паттерн не прогрет). Аргументы повторяют конструкторы ta4j; формы без аргументов берут значения по умолчанию. Свечные паттерны читают бары серии напрямую, поэтому формы с явным входом (`x`) у них нет.
+
+| Функция | Параметры |
+|---|---|
+| `BullishEngulfing()`, `BearishEngulfing()`, `BullishHarami()`, `BearishHarami()`, `ThreeInsideUp()`, `ThreeInsideDown()` | только форма по умолчанию |
+| `BullishMarubozu([n, body, upperShadow, lowerShadow])`, `BearishMarubozu(...)` | тело против среднего за `n` (5) и максимальные доли теней (0.05) |
+| `Doji(n, k)` | тело меньше среднего тела за `n` баров, умноженного на `k` |
+| `Hammer([body, upperWick])`, `HangingMan(...)` — по умолчанию 2 и 1; `InvertedHammer(...)`, `ShootingStar(...)` — 1 и 2 | отношения тела к нижней и верхней тени |
+| `BullishKicker([k])`, `BearishKicker([k])`, `DarkCloud([k])`, `Piercing([k])` | `k` — порог крупного тела, по умолчанию 0.03 |
+| `MorningStar([small, big])`, `EveningStar([small, big])` | пороги малого (0.015) и крупного (0.03) тела |
+| `ThreeWhiteSoldiers(n, k)`, `ThreeBlackCrows(n, k)` | среднее тени за `n` баров и множитель `k` |
+| `UpTrend([n[, strength]])`, `DownTrend(...)` | сила тренда по ADX за `n` (5) с порогом `strength` (25) |
+| `RenkoUp(price, size[, bricks])`, `RenkoDown(...)`, `RenkoX(...)` | кирпичи по `size`; сигнал, если `bricks` кирпичей подряд (1, у `RenkoX` — 3) |
+| `CrossesAbove(x, y)`, `CrossesBelow(x, y)` | 1 в баре, когда `x` пересёк `y` снизу вверх / сверху вниз |
+
+```
+// входить, только если бычье поглощение подтверждено восходящим трендом
+And(BullishEngulfing(), UpTrend())
+
+// то же с явными порогами: ADX за 10 баров сильнее 30
+And(BullishEngulfing(), UpTrend(10, 30))
+
+// выход: закрытие пересело Tenkan-sen сверху вниз
+CrossesBelow(Close, IchimokuTenkanSen(9))
+```
+
 ### Календарь, время, intraday (все — без аргументов)
 `DayOfWeek` (ISO 1=Пн..7=Вс), `DayOfMonth`, `MonthOfYear`, `HourOfDay`, `MinuteOfHour`, `TimeOfDay` (секунд от полуночи), `DaysUntilThirdFriday`; флаги `MondayFlag...SundayFlag`, `JanuaryFlag...DecemberFlag` (1/0); intraday-накопительные `DayOpen`, `DayHigh`, `DayLow`, `DayClose`, `DayVolume`, `DayRange` (в текущей зоне серии; на дневных данных равны самой свече).
 
@@ -313,9 +360,11 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 | `(Indicator<Num>, int)` | имя(x, n) |
 | `(Indicator<Num>, int, int)` | имя(x, n1, n2) |
 
+Классы-индикаторы `Indicator<Boolean>` (свечные паттерны, тренды, Renko) сканируются теми же правилами: их результат кодируется числом 1 / 0 / −1 (`BoolAsNumberIndicator`), поэтому `BullishEngulfing()` или `UpTrend(10)` — полноценные операнды арифметики и логики.
+
 Параметр `BarSeries` аргументом не считается: серия подставляется из выражения. Конструктор с узким параметром вместо `Indicator<Num>` (например `(RSIIndicator, int)`) даёт ту же запись `имя(x, n)`, но более приоритетную.
 
-Имя = имя класса без суффикса `Indicator`, регистронезависимо. Уже зарегистрированные ручные имена (SMA, RSI, ...) никогда не перезаписываются, зато к ним **дописываются** остальные формы: `SuperTrend()` остаётся и получает `SuperTrend(n, k)`. Классы с нестандартными конструкторами, а также возвращающие не `Num` (булевы свечные паттерны `Doji`, `Hammer` и т.п., `DateTimeIndicator`) — не регистрируются; для них используйте `registerFunction`.
+Имя = имя класса без суффикса `Indicator`, регистронезависимо. Уже зарегистрированные ручные имена (SMA, RSI, ...) никогда не перезаписываются, зато к ним **дописываются** остальные формы: `SuperTrend()` остаётся и получает `SuperTrend(n, k)`. Не регистрируются: конструкторы с параметром-индикатором, чей тип не `Num` и не `Boolean` (`Indicator<ElliottScenario>`), классы с нестандартными конструкторами и классы, сигнал которых не `Num` и не `Boolean` (`DateTimeIndicator`). Выражение, которое так и не получило имени, собирается вручную через `registerFunction`.
 
 Ваш код: `ExpressionIndicator.autoRegisterFunctions("com.myco.indicators")` — тем же правилом подхватятся ваши классы после добавления в classpath (повторный вызов безопасно дозаполняет словарь).
 
@@ -324,11 +373,11 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 - **Регистрируются все поддерживаемые конструкторы класса**, а не один: `KRI(14)` и `KRI(Close, 14)` — две формы одной функции. Старые выражения (`ATR(14)`, `SuperTrend()`, `DonchianUpper(20)`) продолжают резолвиться в тот же конструктор, что и раньше.
 - **Порядок разрешения:** сначала совпадение по числу аргументов, внутри одного числа — от самой узкой формы к самой общей. Поэтому `StochasticRsi(RSI(Close, 14), 14)` идёт в конструктор `(RSIIndicator, int)`, а `StochasticRsi(Close, 14)` — в `(Indicator<Num>, int)`. Форма, полностью перекрытая уже зарегистрированной, отбрасывается.
 - **Позиции `int` требуют числовой константы** (литерал или параметр). Подвыражение-индикатор там отсеивает уже `validate()` — сообщение перечисляет все формы функции.
-- **Тип входной серии проверяется на компиляции по конкретному выбору формы.** Узкие типы (`StochasticRsi` → `RSIIndicator`, `ATR(x, n)` → `TRIndicator`, `MVWAP` → `VWAPIndicator`, `TrendLineSupport`/`TrendLineResistance` и `SwingPointMarker` → `RecentSwingIndicator`, `ElliottProjection`/`ElliottInvalidationLevel` → `ElliottScenarioIndicator`) совпадают только если вложенный вызов действительно собирает этот класс; иначе — `ExpressionValidationException` с именем нужного типа и примером (`... the form ATR(x, n) needs a TRIndicator as argument 1 (e.g. TRIndicator(...))`). `ElliottScenarioIndicator` в реестре нет, поэтому эллиоттические функции из выражений недоступны — только через `registerFunction`.
+- **Тип входной серии проверяется на компиляции по конкретному выбору формы.** Узкие типы (`StochasticRsi` → `RSIIndicator`, `ATR(x, n)` → `TRIndicator`, `MVWAP` → `VWAPIndicator`, `TrendLineSupport`/`TrendLineResistance` и `SwingPointMarker` → `RecentSwingIndicator`) совпадают только если вложенный вызов действительно собирает этот класс; иначе — `ExpressionValidationException` с именем нужного типа и примером (`... the form ATR(x, n) needs a TRIndicator as argument 1 (e.g. TRIndicator(...))`). Эллиоттические индикаторы (аргумент `ElliottScenarioIndicator`, `ElliottPhaseIndicator`) в реестр не попадают вовсе, поэтому из выражений недоступны — только через `registerFunction`.
 
 ---
 
-## 8. Приложение: полный список функций (280 имён, 383 формы)
+## 8. Приложение: полный список функций (307 имён, 429 форм)
 
 Регистр имён в строке не важен (`aroonup`, `AroonUp` и `AROONUP` — одно имя); ниже имена приведены так, как их зарегистрировал реестр — авто-записи всегда верхним регистром. Роли аргументов: `x` — числовая серия, `n`/`s`/`l` — целый период ≥ 1 (литерал или параметр), `k` — вещественное число, `a` — серия или число.
 
@@ -339,34 +388,46 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 `(a, a...)` — 2 и более аргумента, каждый — серия или число (7):
 `Add And Avg Max Min Multiply Or`
 
-### Без аргументов — 81 форма
+### Без аргументов — 101 форма
 
-`()` — аргументов нет — индикатор берёт OHLCV из серии (81):
-`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR Amount CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO Close DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG FEBRUARYFLAG FRIDAYFLAG HIGHPRICE HOUROFDAY High ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III JANUARYFLAG JULYFLAG JUNEFLAG LOWERSHADOW LOWPRICE Low MACDV MARCHFLAG MAYFLAG MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR MedianPrice NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME OPENPRICE Open PARABOLICSAR PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SUNDAYFLAG SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND SuperTrend THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW Volume WEDNESDAYFLAG`
+`()` — аргументов нет — индикатор берёт OHLCV из серии (101):
+`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR Amount BEARISHENGULFING BEARISHHARAMI BEARISHKICKER BEARISHMARUBOZU BULLISHENGULFING BULLISHHARAMI BULLISHKICKER BULLISHMARUBOZU CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO Close DARKCLOUD DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG DOWNTREND EVENINGSTAR FEBRUARYFLAG FRIDAYFLAG HAMMER HANGINGMAN HIGHPRICE HOUROFDAY High ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III INVERTEDHAMMER JANUARYFLAG JULYFLAG JUNEFLAG LOWERSHADOW LOWPRICE Low MACDV MARCHFLAG MAYFLAG MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR MORNINGSTAR MedianPrice NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME OPENPRICE Open PARABOLICSAR PIERCING PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SHOOTINGSTAR SUNDAYFLAG SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND SuperTrend THREEINSIDEDOWN THREEINSIDEUP THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW UPTREND Volume WEDNESDAYFLAG`
 
-### Один аргумент — 96 форм
+### Один аргумент — 101 форма
 
-`(n)` — один аргумент — целый период (серия берётся из баров) (42):
-`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DPO DX DonchianLower DonchianMiddle DonchianUpper ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT VWAP WILLIAMSR`
+`(k)` — один вещественный порог (4):
+`BEARISHKICKER BULLISHKICKER DARKCLOUD PIERCING`
 
-`(x)` — один аргумент — входная серия (54):
-`ACCELERATIONDECELERATION ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR Abs BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE CUMULATIVEPRODUCT Cos CosD Cosh CoshD DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA ELLIOTTINVALIDATIONLEVEL ELLIOTTPROJECTION Exp GAIN KALMANFILTER KAMA KST LOSS Lag Ln Log MACD MACDHist MACDV Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE PVO SCHAFFTRENDCYCLE STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Sin SinD Sinh SinhD Sqrt TRUESTRENGTHINDEX Tan TanD Tanh TanhD`
+`(n)` — один аргумент — целый период (серия берётся из баров) (44):
+`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DOWNTREND DPO DX DonchianLower DonchianMiddle DonchianUpper ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT UPTREND VWAP WILLIAMSR`
 
-### Два аргумента — 137 форм
+`(x)` — один аргумент — входная серия (53):
+`ACCELERATIONDECELERATION ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR Abs BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE CUMULATIVEPRODUCT Cos CosD Cosh CoshD DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA Exp GAIN KALMANFILTER KAMA KST LOSS Lag Ln Log MACD MACDHist MACDV Mask Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE PVO SCHAFFTRENDCYCLE STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Sin SinD Sinh SinhD Sqrt TRUESTRENGTHINDEX Tan TanD Tanh TanhD`
 
-`(n, k)` — период + вещественный множитель (1):
-`SuperTrend`
+### Два аргумента — 153 формы
+
+`(k, k)` — два вещественных порога (6):
+`EVENINGSTAR HAMMER HANGINGMAN INVERTEDHAMMER MORNINGSTAR SHOOTINGSTAR`
+
+`(n, k)` — период + вещественный множитель (6):
+`DOWNTREND Doji SuperTrend ThreeBlackCrows ThreeWhiteSoldiers UPTREND`
 
 `(n, n)` — два целых периода (серия берётся из баров) (11):
 `ACCELERATIONDECELERATION ADX CHAIKINOSCILLATOR CHOP ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB MACDV MASSINDEX PVO TRENDLINERESISTANCE TRENDLINESUPPORT`
 
+`(x, k)` — серия + вещественный размер (кирпич Renko) (3):
+`RenkoDown RenkoUp RenkoX`
+
 `(x, n)` — серия + период (81):
 `AROONDOWN AROONUP ATMA ATR BollingerBandWidth BollingerLower BollingerMiddle BollingerPercentB BollingerUpper CCI CMO DEMA DONCHIANCHANNELLOWER DONCHIANCHANNELUPPER DOUBLEEMA DPO DonchianLower DonchianUpper EMA ExpAvg Fisher HIGHESTVALUE HMA ICHIMOKUCHIKOUSPAN ICHIMOKUSENKOUSPANB JMA KAMA KELTNERCHANNELMIDDLE KRI LOWESTVALUE LSMA LWMA Lag LinWgtAvg MACDHist MACDSignal MCGINLEYMA MEANDEVIATION MMA MVWAP MaxValue MeanDev MinValue Momentum MovAvg PERCENTRANK PERIODICALGROWTHRATE PREVIOUSVALUE Pow RELATIVEVOLUMESTANDARDDEVIATION ROC ROCV RSI RUNNINGTOTAL RWIHIGH RWILOW SIGMA SIMPLELINEARREGRESSION SMA SMMA SQUEEZEPRO STANDARDDEVIATION STANDARDERROR STOCHASTIC STOCHASTICOSCILLATORK STOCHASTICRSI StdDev StdErr Sum TEMA TMA TRIPLEEMA UNSTABLE UlcerIndex VWMA Variance VolWgtAvg WILDERSMA WILLIAMSR WMA ZLEMA`
 
-`(x, x)` — две серии (операторы, биномиальные функции и индикаторы с двумя входами) (44):
-`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B ACCUMULATIONDISTRIBUTION AROONOSCILLATOR DONCHIANCHANNELMIDDLE DX Divide DonchianMiddle Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan MINUSDM MedianPrice Modulo NVI Nand Nor NotEqual OBV ONBALANCEVOLUME PLUSDM PVI Subtract Xor`
+`(x, x)` — две серии (операторы, биномиальные функции и индикаторы с двумя входами) (46):
+`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B ACCUMULATIONDISTRIBUTION AROONOSCILLATOR CrossesAbove CrossesBelow DONCHIANCHANNELMIDDLE DX Divide DonchianMiddle Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan MINUSDM MedianPrice Modulo NVI Nand Nor NotEqual OBV ONBALANCEVOLUME PLUSDM PVI Subtract Xor`
 
-### Три аргумента — 51 форма
+### Три аргумента — 54 формы
+
+`(x, k, n)` — серия + размер + число кирпичей подряд (3):
+`RenkoDown RenkoUp RenkoX`
 
 `(x, n, k)` — серия + период + вещественный множитель (7):
 `BollingerBandWidth BollingerLower BollingerPercentB BollingerUpper KeltnerLower KeltnerUpper NetMomentum`
@@ -383,7 +444,10 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 `(x, x, x)` — три серии (например High, Low и Close) (3):
 `CLOSELOCATIONVALUE TR TypicalPrice`
 
-### Четыре аргумента — 10 форм
+### Четыре аргумента — 12 форм
+
+`(n, k, k, k)` — период + три вещественных множителя (2):
+`BEARISHMARUBOZU BULLISHMARUBOZU`
 
 `(x, n, k, k)` — серия + период + вещественное число + вещественное число (2):
 `JMA NetMomentum`
@@ -420,7 +484,7 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 | `StochasticOscillatorD(x)` | K-стохастик; любая другая серия трактуется как осциллятор K |
 | `StochasticRsi(x, n)` | `RSI`; для любой другой серии RSI строится по ней самой |
 | `SGMA(x, n, n)` | нечётный `n` и второй период < `n` (иначе конструктор бросает `IllegalArgumentException`) |
-| `ElliottProjection(x)`, `ElliottInvalidationLevel(x)` | `ElliottScenarioIndicator`, которого в реестре нет — только через `registerFunction` |
+| `ElliottProjection(x)`, `ElliottInvalidationLevel(x)` | аргумент не `Num` (`ElliottScenarioIndicator`) — такие конструкторы скан не регистрирует вообще, имя в языке не появится; только `registerFunction` |
 
 Известные расхождения реестра с каноном «входной ряд — первый параметр» и план закрытия пробелов по
 индикаторам — в `docs/proposed/expression-indicator-series-parameter-inventory.md`.

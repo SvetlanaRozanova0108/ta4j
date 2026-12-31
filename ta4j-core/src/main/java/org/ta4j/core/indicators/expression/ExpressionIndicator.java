@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.function.DoubleBinaryOperator;
 import java.util.function.DoubleUnaryOperator;
 
@@ -52,14 +53,31 @@ import org.ta4j.core.indicators.bollinger.BollingerBandsLowerIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsMiddleIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsUpperIndicator;
 import org.ta4j.core.indicators.bollinger.PercentBIndicator;
+import org.ta4j.core.indicators.candles.BearishKickerIndicator;
+import org.ta4j.core.indicators.candles.BearishMarubozuIndicator;
+import org.ta4j.core.indicators.candles.BullishKickerIndicator;
+import org.ta4j.core.indicators.candles.BullishMarubozuIndicator;
+import org.ta4j.core.indicators.candles.DarkCloudIndicator;
+import org.ta4j.core.indicators.candles.DojiIndicator;
+import org.ta4j.core.indicators.candles.EveningStarIndicator;
+import org.ta4j.core.indicators.candles.HammerIndicator;
+import org.ta4j.core.indicators.candles.HangingManIndicator;
+import org.ta4j.core.indicators.candles.InvertedHammerIndicator;
+import org.ta4j.core.indicators.candles.MorningStarIndicator;
+import org.ta4j.core.indicators.candles.PiercingIndicator;
+import org.ta4j.core.indicators.candles.ShootingStarIndicator;
+import org.ta4j.core.indicators.candles.ThreeBlackCrowsIndicator;
+import org.ta4j.core.indicators.candles.ThreeWhiteSoldiersIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelLowerIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelMiddleIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelUpperIndicator;
 import org.ta4j.core.indicators.helpers.AmountIndicator;
 import org.ta4j.core.indicators.helpers.AverageIndicator;
+import org.ta4j.core.indicators.helpers.BoolAsNumberIndicator;
 import org.ta4j.core.indicators.helpers.CloseLocationValueIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.ConstantIndicator;
+import org.ta4j.core.indicators.helpers.CrossIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.HighestValueIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
@@ -80,6 +98,11 @@ import org.ta4j.core.indicators.keltner.KeltnerChannelLowerIndicator;
 import org.ta4j.core.indicators.keltner.KeltnerChannelMiddleIndicator;
 import org.ta4j.core.indicators.keltner.KeltnerChannelUpperIndicator;
 import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
+import org.ta4j.core.indicators.renko.RenkoDownIndicator;
+import org.ta4j.core.indicators.renko.RenkoUpIndicator;
+import org.ta4j.core.indicators.renko.RenkoXIndicator;
+import org.ta4j.core.indicators.trend.DownTrendIndicator;
+import org.ta4j.core.indicators.trend.UpTrendIndicator;
 import org.ta4j.core.indicators.numeric.UnaryOperationIndicator;
 import org.ta4j.core.indicators.statistics.CorrelationCoefficientIndicator;
 import org.ta4j.core.indicators.statistics.CovarianceIndicator;
@@ -131,11 +154,19 @@ import org.ta4j.core.num.Num;
  * <p>
  * The value of a comparison ({@code >}, {@code >=}, {@code <}, {@code <=},
  * {@code =}, {@code !=}) or logic operator ({@code And}, {@code Or},
- * {@code Not}) is {@code 1} (true) or {@code 0} (false); any non-zero value is
- * considered true. Arithmetic is available through the named functions
- * {@code Add}, {@code Subtract}, {@code Multiply}, {@code Divide}, {@code Min},
- * {@code Max}, {@code Abs}, {@code Sqrt}, {@code Ln}, {@code Log}, {@code Exp},
- * {@code Pow}, {@code Neg}.
+ * {@code Not}, {@code Xor}, {@code Nand}, {@code Nor}) is {@code 1} (true),
+ * {@code 0} (false) or {@code -1} when the bar cannot be judged because one of
+ * its operands is not a number. An operand is read the same way: {@code NaN}
+ * and {@code -1} are unknown, {@code 0} is false and any other number is true.
+ * The logic operators are the three-valued (Kleene) ones, so {@code And(0, -1)}
+ * is false while {@code And(1, -1)} is unknown; {@code Mask(x)} gives the
+ * classic {@code 1}/{@code 0}, treating unknown like false. A Boolean indicator
+ * of the series (a candle pattern, a trend, a renko brick) reaches the
+ * expression through {@link BoolAsNumberIndicator}, which uses the very same
+ * encoding. Arithmetic is available through the named functions {@code Add},
+ * {@code Subtract}, {@code Multiply}, {@code Divide}, {@code Min}, {@code Max},
+ * {@code Abs}, {@code Sqrt}, {@code Ln}, {@code Log}, {@code Exp}, {@code Pow},
+ * {@code Neg}.
  *
  * <p>
  * Nesting depth is unlimited. Most functions have several forms (overloads),
@@ -581,6 +612,22 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
          * {@code BollingerUpper/Lower/PercentB(x, n)}.
          */
         private static final double DEFAULT_BOLLINGER_K = 2;
+        /**
+         * A logical {@code true}, the same encoding as the one of
+         * {@link BoolAsNumberIndicator}.
+         */
+        private static final double TRUE_VALUE = BoolAsNumberIndicator.TRUE;
+        /** A logical {@code false}. */
+        private static final double FALSE_VALUE = BoolAsNumberIndicator.FALSE;
+        /** A bar that cannot be judged because an operand is not a number. */
+        private static final double UNKNOWN_VALUE = BoolAsNumberIndicator.UNKNOWN;
+
+        private static final DoubleBinaryOperator GREATER = (a, b) -> a > b ? TRUE_VALUE : FALSE_VALUE;
+        private static final DoubleBinaryOperator GREATER_OR_EQUAL = (a, b) -> a >= b ? TRUE_VALUE : FALSE_VALUE;
+        private static final DoubleBinaryOperator LESS = (a, b) -> a < b ? TRUE_VALUE : FALSE_VALUE;
+        private static final DoubleBinaryOperator LESS_OR_EQUAL = (a, b) -> a <= b ? TRUE_VALUE : FALSE_VALUE;
+        private static final DoubleBinaryOperator EQUAL = (a, b) -> a == b ? TRUE_VALUE : FALSE_VALUE;
+        private static final DoubleBinaryOperator NOT_EQUAL = (a, b) -> a != b ? TRUE_VALUE : FALSE_VALUE;
         /** Signal line period of {@code MACDHist(x)}. */
         private static final int DEFAULT_MACD_SIGNAL = 9;
         /** Phase of {@code JMA(x, n)}: the neutral phase of Jouini/Mastorakis' JMA. */
@@ -624,40 +671,30 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             reg(functions, "Modulo", "x,x",
                     (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a % b));
 
-            // --- comparisons (yield 1/0) -------------------------------------
-            reg(functions, ">", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
-            reg(functions, "Greater", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
-            reg(functions, "GreaterThan", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
-            reg(functions, ">=", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "GreaterOrEqual", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "<", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
-            reg(functions, "Less", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
-            reg(functions, "LessThan", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
-            reg(functions, "<=", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "LessOrEqual", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "=", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
-            reg(functions, "Equal", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
-            reg(functions, "!=", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
-            reg(functions, "NotEqual", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
+            // --- comparisons (yield 1 = true, 0 = false, -1 = unknown) --------
+            reg(functions, ">", "x,x", (args, s) -> compare(args, GREATER));
+            reg(functions, "Greater", "x,x", (args, s) -> compare(args, GREATER));
+            reg(functions, "GreaterThan", "x,x", (args, s) -> compare(args, GREATER));
+            reg(functions, ">=", "x,x", (args, s) -> compare(args, GREATER_OR_EQUAL));
+            reg(functions, "GreaterOrEqual", "x,x", (args, s) -> compare(args, GREATER_OR_EQUAL));
+            reg(functions, "<", "x,x", (args, s) -> compare(args, LESS));
+            reg(functions, "Less", "x,x", (args, s) -> compare(args, LESS));
+            reg(functions, "LessThan", "x,x", (args, s) -> compare(args, LESS));
+            reg(functions, "<=", "x,x", (args, s) -> compare(args, LESS_OR_EQUAL));
+            reg(functions, "LessOrEqual", "x,x", (args, s) -> compare(args, LESS_OR_EQUAL));
+            reg(functions, "=", "x,x", (args, s) -> compare(args, EQUAL));
+            reg(functions, "Equal", "x,x", (args, s) -> compare(args, EQUAL));
+            reg(functions, "!=", "x,x", (args, s) -> compare(args, NOT_EQUAL));
+            reg(functions, "NotEqual", "x,x", (args, s) -> compare(args, NOT_EQUAL));
 
-            // --- logic (non-zero == true, yield 1/0) --------------------------
-            regVarArgs(functions, "And", "a,a", (args, s) -> foldTruth(args, (a, b) -> a && b));
-            regVarArgs(functions, "Or", "a,a", (args, s) -> foldTruth(args, (a, b) -> a || b));
-            reg(functions, "Not", "x", (args, s) -> new Map1Indicator(indicator(args, 0), v -> v == 0 ? 1 : 0));
+            // --- logic (three-valued: 1 = true, 0 = false, -1 = unknown) ------
+            regVarArgs(functions, "And", "a,a", (args, s) -> foldLogic(args, Truth::and));
+            regVarArgs(functions, "Or", "a,a", (args, s) -> foldLogic(args, Truth::or));
+            reg(functions, "Not", "x",
+                    (args, s) -> new Map1Indicator(indicator(args, 0), v -> Truth.of(v).not().value()));
+            // the classic 1/0 mask: a true condition is 1, everything else is 0
+            reg(functions, "Mask", "x", (args, s) -> new Map1Indicator(indicator(args, 0),
+                    v -> Truth.of(v) == Truth.TRUE ? TRUE_VALUE : FALSE_VALUE));
 
             // --- moving averages ----------------------------------------------
             reg(functions, "SMA", "x,n", (args, s) -> new SMAIndicator(indicator(args, 0), period(args, 1)));
@@ -707,20 +744,13 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             // like
             // "and" cannot carry operands in this style because identifiers contain no
             // spaces).
-            reg(functions, "A>B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
-            reg(functions, "A>=B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "A<B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
-            reg(functions, "A<=B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "A=B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
-            reg(functions, "A!=B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
-            reg(functions, "A<>B", "x,x",
-                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
+            reg(functions, "A>B", "x,x", (args, s) -> compare(args, GREATER));
+            reg(functions, "A>=B", "x,x", (args, s) -> compare(args, GREATER_OR_EQUAL));
+            reg(functions, "A<B", "x,x", (args, s) -> compare(args, LESS));
+            reg(functions, "A<=B", "x,x", (args, s) -> compare(args, LESS_OR_EQUAL));
+            reg(functions, "A=B", "x,x", (args, s) -> compare(args, EQUAL));
+            reg(functions, "A!=B", "x,x", (args, s) -> compare(args, NOT_EQUAL));
+            reg(functions, "A<>B", "x,x", (args, s) -> compare(args, NOT_EQUAL));
             reg(functions, "A+B", "x,x",
                     (args, s) -> BinaryOperationIndicator.sum(indicator(args, 0), indicator(args, 1)));
             reg(functions, "A-B", "x,x",
@@ -830,12 +860,9 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             reg(functions, "TanhD", "x", (args, s) -> UnaryOperationIndicator.tanhD(indicator(args, 0)));
 
             // --- remaining NSTRDIND logic operators -----------------------------
-            reg(functions, "Xor", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> truthOf(a) ^ truthOf(b) ? 1 : 0));
-            reg(functions, "Nand", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> !(truthOf(a) && truthOf(b)) ? 1 : 0));
-            reg(functions, "Nor", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> !(truthOf(a) || truthOf(b)) ? 1 : 0));
+            reg(functions, "Xor", "x,x", (args, s) -> logic(args, Truth::xor));
+            reg(functions, "Nand", "x,x", (args, s) -> logic(args, (a, b) -> a.and(b).not()));
+            reg(functions, "Nor", "x,x", (args, s) -> logic(args, (a, b) -> a.or(b).not()));
 
             // --- XY regression (NSTRDIND: Linear XY Regression) ------------------
             reg(functions, "XYRegressionR", "x,x,n", (args, s) -> xyRegression(args, s,
@@ -966,6 +993,81 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                     indicator(args, 1), period(args, 2)));
             reg(functions, "III", "x,x,x,x", (args, s) -> new IIIIndicator(indicator(args, 0), indicator(args, 1),
                     indicator(args, 2), indicator(args, 3)));
+
+            // --- Boolean signals ----------------------------------------------
+            // Candle patterns, trends and renko bricks signal Boolean; the scan registers
+            // their default forms and encodes the result with BoolAsNumberIndicator
+            // (1 = true, 0 = false, -1 = the bar is not judged yet). The forms below add
+            // what the scan cannot bind: the threshold parameters (Num and double) and the
+            // crossings, whose constructors take two series.
+            reg(functions, "CrossesAbove", "x,x",
+                    (args, s) -> signal(new CrossIndicator(indicator(args, 1), indicator(args, 0))));
+            reg(functions, "CrossesBelow", "x,x",
+                    (args, s) -> signal(new CrossIndicator(indicator(args, 0), indicator(args, 1))));
+
+            reg(functions, "RenkoUp", "x,k",
+                    (args, s) -> signal(new RenkoUpIndicator(indicator(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "RenkoUp", "x,k,n", (args, s) -> signal(
+                    new RenkoUpIndicator(indicator(args, 0), args.get(1).number().doubleValue(), period(args, 2))));
+            reg(functions, "RenkoDown", "x,k", (args,
+                    s) -> signal(new RenkoDownIndicator(indicator(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "RenkoDown", "x,k,n", (args, s) -> signal(
+                    new RenkoDownIndicator(indicator(args, 0), args.get(1).number().doubleValue(), period(args, 2))));
+            reg(functions, "RenkoX", "x,k",
+                    (args, s) -> signal(new RenkoXIndicator(indicator(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "RenkoX", "x,k,n", (args, s) -> signal(
+                    new RenkoXIndicator(indicator(args, 0), args.get(1).number().doubleValue(), period(args, 2))));
+
+            reg(functions, "UpTrend", "n,k",
+                    (args, s) -> signal(new UpTrendIndicator(s, period(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "DownTrend", "n,k", (args,
+                    s) -> signal(new DownTrendIndicator(s, period(args, 0), args.get(1).number().doubleValue())));
+
+            reg(functions, "Doji", "n,k",
+                    (args, s) -> signal(new DojiIndicator(s, period(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "Hammer", "k,k", (args, s) -> signal(
+                    new HammerIndicator(s, args.get(0).number().doubleValue(), args.get(1).number().doubleValue())));
+            reg(functions, "HangingMan", "k,k", (args, s) -> signal(new HangingManIndicator(s,
+                    args.get(0).number().doubleValue(), args.get(1).number().doubleValue())));
+            reg(functions, "InvertedHammer", "k,k", (args, s) -> signal(new InvertedHammerIndicator(s,
+                    args.get(0).number().doubleValue(), args.get(1).number().doubleValue())));
+            reg(functions, "ShootingStar", "k,k", (args, s) -> signal(new ShootingStarIndicator(s,
+                    args.get(0).number().doubleValue(), args.get(1).number().doubleValue())));
+            reg(functions, "BearishKicker", "k",
+                    (args, s) -> signal(new BearishKickerIndicator(s, number(args, 0, s))));
+            reg(functions, "BullishKicker", "k",
+                    (args, s) -> signal(new BullishKickerIndicator(s, number(args, 0, s))));
+            reg(functions, "DarkCloud", "k", (args, s) -> signal(new DarkCloudIndicator(s, number(args, 0, s))));
+            reg(functions, "Piercing", "k", (args, s) -> signal(new PiercingIndicator(s, number(args, 0, s))));
+            reg(functions, "EveningStar", "k,k",
+                    (args, s) -> signal(new EveningStarIndicator(s, number(args, 0, s), number(args, 1, s))));
+            reg(functions, "MorningStar", "k,k",
+                    (args, s) -> signal(new MorningStarIndicator(s, number(args, 0, s), number(args, 1, s))));
+            reg(functions, "ThreeBlackCrows", "n,k", (args,
+                    s) -> signal(new ThreeBlackCrowsIndicator(s, period(args, 0), args.get(1).number().doubleValue())));
+            reg(functions, "ThreeWhiteSoldiers", "n,k",
+                    (args, s) -> signal(new ThreeWhiteSoldiersIndicator(s, period(args, 0), number(args, 1, s))));
+            reg(functions, "BearishMarubozu", "n,k,k,k",
+                    (args, s) -> signal(
+                            new BearishMarubozuIndicator(s, period(args, 0), args.get(1).number().doubleValue(),
+                                    args.get(2).number().doubleValue(), args.get(3).number().doubleValue())));
+            reg(functions, "BullishMarubozu", "n,k,k,k",
+                    (args, s) -> signal(
+                            new BullishMarubozuIndicator(s, period(args, 0), args.get(1).number().doubleValue(),
+                                    args.get(2).number().doubleValue(), args.get(3).number().doubleValue())));
+        }
+
+        /**
+         * Exposes a Boolean signal as a number: 1 for true, 0 for false and -1 while
+         * the signal is not available for the bar yet.
+         */
+        private static Indicator<Num> signal(Indicator<Boolean> indicator) {
+            return new BoolAsNumberIndicator(indicator);
+        }
+
+        /** @return the argument as a {@link Num} of the series' own number factory */
+        private static Num number(List<ExpressionArgument> args, int i, BarSeries series) {
+            return series.numFactory().numOf(args.get(i).number().doubleValue());
         }
 
         /** Registers a fixed-arity form of a function, e.g. {@code "x,n"}. */
@@ -979,8 +1081,7 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             functions.register(name, FunctionRegistry.Variant.varArgs(kinds, function));
         }
 
-        private static Indicator<Num> fold(List<ExpressionArgument> args,
-                java.util.function.BinaryOperator<Indicator<Num>> operator) {
+        private static Indicator<Num> fold(List<ExpressionArgument> args, BinaryOperator<Indicator<Num>> operator) {
             Indicator<Num> result = args.get(0).indicator();
             for (int i = 1; i < args.size(); i++) {
                 result = operator.apply(result, args.get(i).indicator());
@@ -988,19 +1089,101 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             return result;
         }
 
-        private static Indicator<Num> foldTruth(List<ExpressionArgument> args,
-                java.util.function.BinaryOperator<Boolean> operator) {
-            Indicator<Num> result = args.get(0).indicator();
+        /**
+         * Compares the two arguments of a comparison function: 1 when the test holds, 0
+         * when it does not and -1 when one of the two is not a number, i.e. when
+         * nothing can be said about the bar yet.
+         */
+        private static Indicator<Num> compare(List<ExpressionArgument> args, DoubleBinaryOperator test) {
+            return new Map2Indicator(indicator(args, 0), indicator(args, 1),
+                    (a, b) -> Double.isNaN(a) || Double.isNaN(b) ? UNKNOWN_VALUE : test.applyAsDouble(a, b));
+        }
+
+        /** Applies a logical operator to the two arguments of a call. */
+        private static Indicator<Num> logic(List<ExpressionArgument> args, BinaryOperator<Truth> operator) {
+            return logic(indicator(args, 0), indicator(args, 1), operator);
+        }
+
+        private static Indicator<Num> logic(Indicator<Num> left, Indicator<Num> right, BinaryOperator<Truth> operator) {
+            return new Map2Indicator(left, right, (a, b) -> operator.apply(Truth.of(a), Truth.of(b)).value());
+        }
+
+        /**
+         * Folds all arguments of a var-args logic function into one three-valued
+         * result.
+         */
+        private static Indicator<Num> foldLogic(List<ExpressionArgument> args, BinaryOperator<Truth> operator) {
+            Indicator<Num> result = indicator(args, 0);
             for (int i = 1; i < args.size(); i++) {
-                Indicator<Num> right = args.get(i).indicator();
-                Indicator<Num> left = result;
-                result = new Map2Indicator(left, right, (a, b) -> operator.apply(truthOf(a), truthOf(b)) ? 1 : 0);
+                result = logic(result, indicator(args, i), operator);
             }
             return result;
         }
 
-        private static boolean truthOf(double value) {
-            return !Double.isNaN(value) && value != 0;
+        /**
+         * The three states of a logical value of the expression language: true is
+         * {@code 1}, false is {@code 0} and a bar that cannot be judged is {@code -1}.
+         *
+         * <p>
+         * An operand is unknown when it is {@code NaN} or already {@code -1}; every
+         * other value is read the classic way, i.e. zero is false and anything else is
+         * true. The operators are the three-valued (Kleene) ones: unknown only decides
+         * the result when the known operands no longer do, so
+         * {@code And(false, unknown)} is false while {@code And(true, unknown)} is
+         * unknown.
+         */
+        private enum Truth {
+            TRUE, FALSE, UNKNOWN;
+
+            static Truth of(double value) {
+                if (Double.isNaN(value) || value == UNKNOWN_VALUE) {
+                    return UNKNOWN;
+                }
+                return value == FALSE_VALUE ? FALSE : TRUE;
+            }
+
+            double value() {
+                switch (this) {
+                case TRUE:
+                    return TRUE_VALUE;
+                case FALSE:
+                    return FALSE_VALUE;
+                default:
+                    return UNKNOWN_VALUE;
+                }
+            }
+
+            Truth not() {
+                switch (this) {
+                case TRUE:
+                    return FALSE;
+                case FALSE:
+                    return TRUE;
+                default:
+                    return UNKNOWN;
+                }
+            }
+
+            Truth and(Truth other) {
+                if (this == FALSE || other == FALSE) {
+                    return FALSE;
+                }
+                return this == UNKNOWN || other == UNKNOWN ? UNKNOWN : TRUE;
+            }
+
+            Truth or(Truth other) {
+                if (this == TRUE || other == TRUE) {
+                    return TRUE;
+                }
+                return this == UNKNOWN || other == UNKNOWN ? UNKNOWN : FALSE;
+            }
+
+            Truth xor(Truth other) {
+                if (this == UNKNOWN || other == UNKNOWN) {
+                    return UNKNOWN;
+                }
+                return this == other ? FALSE : TRUE;
+            }
         }
 
         private static BollingerBandsMiddleIndicator bollingerMiddle(List<ExpressionArgument> args) {

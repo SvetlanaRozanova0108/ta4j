@@ -70,13 +70,11 @@ public class ExpressionFunctionSignatureTest extends AbstractIndicatorTest<Indic
      */
     private static final Map<String, String> SPECIFIC_FORMS = specificForms();
 
-    /**
-     * Forms whose required argument is an indicator that no expression can build:
-     * the Elliott indicators work on a scenario indicator, which is not a series of
-     * {@code Num}. They must keep reporting the input type they need.
+    /*
+     * Every scanned form is buildable: the scan skips a constructor that asks for a
+     * signal which is not a series of Num (a scenario or a boolean indicator), so a
+     * registered name never leads to a call that cannot be compiled.
      */
-    private static final Map<String, String> UNBUILDABLE_FORMS = Map.of("ELLIOTTPROJECTION(x)",
-            "ElliottScenarioIndicator", "ELLIOTTINVALIDATIONLEVEL(x)", "ElliottScenarioIndicator");
 
     private BarSeries series;
 
@@ -148,25 +146,13 @@ public class ExpressionFunctionSignatureTest extends AbstractIndicatorTest<Indic
     @Test
     public void everyFormCompilesAgainstASeries() {
         for (FunctionSignature signature : builtInForms()) {
-            String expression = expression(signature);
-            if (UNBUILDABLE_FORMS.containsKey(signature.describe())) {
-                // such a form can only be reached by registering the indicator it needs
-                // by hand; it must name the input type that is required
-                ExpressionValidationException e = assertThrows(ExpressionValidationException.class,
-                        () -> new ExpressionIndicator(series, expression));
-                assertTrue(e.getMessage(), e.getMessage().contains(UNBUILDABLE_FORMS.get(signature.describe())));
-                continue;
-            }
-            new ExpressionIndicator(series, expression);
+            new ExpressionIndicator(series, expression(signature));
         }
     }
 
     @Test
     public void everyFormPassesValidation() {
         for (FunctionSignature signature : builtInForms()) {
-            if (UNBUILDABLE_FORMS.containsKey(signature.describe())) {
-                continue;
-            }
             ExpressionIndicator.validate(expression(signature), Map.of());
         }
     }

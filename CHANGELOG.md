@@ -52,10 +52,29 @@
   (`PercentBIndicator`); `BollingerMiddle(x, n)` for `BollingerBandsMiddle(SMA(x, n))`; `KeltnerUpper(x, n[, atrPeriod], k)`
   and `KeltnerLower(x, n[, atrPeriod], k)` (`KeltnerChannelUpperIndicator`/`KeltnerChannelLowerIndicator` around
   `KeltnerChannelMiddleIndicator`); and the alias `MACDHist(x[, signal[, short, long]])` for
-  `Subtract(MACD(...), MACDSignal(...))` with the usual signal period 9. The language grows to 280 names and
-  383 forms.
+  `Subtract(MACD(...), MACDSignal(...))` with the usual signal period 9.
+- `BoolAsNumberIndicator`: exposes an `Indicator<Boolean>` as a series of `Num` -- `true` is `1`, `false` is `0`
+  and a bar the signal cannot judge (an unstable bar or a missing value) is `-1`; the result is never `NaN` and the
+  wrapped indicator is reachable through `getBoolIndicator()`. `TRUE`, `FALSE` and `UNKNOWN` are public constants and
+  the single source of the encoding used by the expression language.
+- **Boolean signals in the expression DSL**: the reflective scan now registers `Indicator<Boolean>` classes too and
+  encodes their result with `BoolAsNumberIndicator`, so `BullishEngulfing()`, `BearishHarami()`, `ThreeInsideUp()`,
+  `ThreeInsideDown()`, `BullishMarubozu()`, `BearishMarubozu()`, `UpTrend([n])` and `DownTrend([n])` became usable
+  operands. Manual forms add the thresholds the scan cannot bind: `Doji(n, k)`, `Hammer([k, k])`,
+  `HangingMan([k, k])`, `InvertedHammer([k, k])`, `ShootingStar([k, k])`, `BullishKicker([k])`,
+  `BearishKicker([k])`, `DarkCloud([k])`, `Piercing([k])`, `MorningStar([k, k])`, `EveningStar([k, k])`,
+  `ThreeWhiteSoldiers(n, k)`, `ThreeBlackCrows(n, k)`, `BullishMarubozu(n, k, k, k)`,
+  `BearishMarubozu(n, k, k, k)`, `UpTrend(n, k)`, `DownTrend(n, k)`, `RenkoUp(price, size[, bricks])`,
+  `RenkoDown(...)` and `RenkoX(...)`, plus `CrossesAbove(x, y)` and `CrossesBelow(x, y)` for
+  `CrossIndicator`. The language grows to 307 names and 429 forms.
 
 ### Breaking
+- **Three-valued logic in the expression DSL**: comparisons and logical functions now yield `1` for true, `0` for
+  false and `-1` when an operand is not a number (`NaN`), i.e. when the bar cannot be judged yet. Previously such a
+  bar compared to `0`. A literal `-1` is now read as "unknown" instead of "true" (every other non-zero number is
+  still true); `Not(-1)`, `And(1, -1)` and `Or(0, -1)` are `-1`, `And(0, -1)` is `0` and `Or(1, -1)` is `1`
+  (Kleene logic). Use the new `Mask(x)` to keep the classic 1/0 view, where unknown behaves like false, e.g. when a
+  condition is multiplied with a position size. The same encoding is what `BoolAsNumberIndicator` produces.
 - **Widened `WilliamsRIndicator` constructor parameters**: the four-argument constructor is now
   `WilliamsRIndicator(Indicator<Num> close, int barCount, Indicator<Num> high, Indicator<Num> low)` instead of taking
   `ClosePriceIndicator`/`HighPriceIndicator`/`LowPriceIndicator`. Existing code keeps compiling (the old arguments are

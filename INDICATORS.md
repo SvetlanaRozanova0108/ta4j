@@ -1,6 +1,6 @@
 # Индикаторы ta4j (форк) — полный список
 
-Сгенерировано 2026-11-21 из исходников `ta4j-core` (пакет `org.ta4j.core.indicators`). Всего индикаторов: **258** (из них **41** новых, помечены ✨).
+Сгенерировано 2026-11-21 из исходников `ta4j-core` (пакет `org.ta4j.core.indicators`). Всего индикаторов: **259** (из них **42** новых, помечены ✨).
 
 Описания взяты из JavaDoc классов. Абстрактные классы (`Abstract*`, `CachedIndicator`, `RecursiveCachedIndicator` и т.п.) — базовые для наследования. Служебные (не-indicator) классы — в приложении.
 
@@ -84,12 +84,13 @@
 | `WildersMAIndicator` | Wilder's moving average indicator. The Wilder’s Moving Average indicator (Wilder’s Smoothed Moving Average ) was developed by Welles Wilder and introduced in his 1978 book, “New Concepts in Technical Trading Systems.” The WMA inherently "remembers" past values due to its… |
 | `ZLEMAIndicator` | Zero-lag exponential moving average indicator. |
 
-## Вспомогательные: ценовые ряды, операции, условия — `helpers` (40)
+## Вспомогательные: ценовые ряды, операции, условия — `helpers` (41)
 
 | Индикатор | Описание |
 |---|---|
 | `AmountIndicator` | Amount indicator. Returns the amount of a bar. |
 | `AverageIndicator` | Indicator to calculate the average of a list of other indicators. |
+| `BoolAsNumberIndicator` ✨ | Bridge from a boolean indicator to a numeric one. Encodes the three states of a signal as numbers: 1 when the wrapped indicator says true, 0 when it says false and -1 when the bar cannot be judged (the wrapped indicator is still unstable or returns null). Never returns NaN. |
 | `BooleanLogicIndicator` ✨ | Boolean logic indicator. Applies a binary boolean logic operation (AND, OR, XOR, NAND, NOR) between two boolean indicators. |
 | `BooleanNotIndicator` ✨ | Boolean NOT indicator. Negates the boolean value of the given indicator. |
 | `BooleanTransformIndicator` | Transforms any indicator to a boolean indicator. |
