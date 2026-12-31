@@ -4,6 +4,9 @@
 package org.ta4j.core.indicators.volume;
 
 import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import org.junit.Before;
@@ -11,6 +14,13 @@ import org.junit.Test;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.AbstractIndicatorTest;
+import org.ta4j.core.indicators.helpers.CloseLocationValueIndicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.HighPriceIndicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
+import org.ta4j.core.indicators.helpers.VolumeIndicator;
+import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -53,5 +63,31 @@ public class ROCVIndicatorTest extends AbstractIndicatorTest<Indicator<Num>, Num
         assertNumEquals(117.3913043478261, roc.getValue(7));
         assertNumEquals(400, roc.getValue(8));
         assertNumEquals(-7.407407407407407, roc.getValue(9));
+    }
+
+    /**
+     * Builds a small series with distinct open, high, low, close and volume values.
+     */
+    private BarSeries explicitBars() {
+        BarSeries bars = new MockBarSeriesBuilder().withNumFactory(numFactory).build();
+        double[][] values = { { 10, 12, 8, 11, 100 }, { 11, 14, 9, 13, 120 }, { 13, 15, 11, 12, 90 },
+                { 12, 16, 10, 15, 150 }, { 15, 18, 13, 17, 110 }, { 17, 19, 14, 16, 130 }, { 16, 20, 12, 18, 160 },
+                { 18, 21, 15, 19, 140 } };
+        for (double[] v : values) {
+            bars.barBuilder().openPrice(v[0]).highPrice(v[1]).lowPrice(v[2]).closePrice(v[3]).volume(v[4]).add();
+        }
+        return bars;
+    }
+
+    @Test
+    public void testExplicitInputSources() {
+        BarSeries bars = explicitBars();
+        ROCVIndicator fromBars = new ROCVIndicator(bars, 3);
+        ROCVIndicator explicit = new ROCVIndicator(new VolumeIndicator(bars), 3);
+        assertIndicatorEquals(fromBars, explicit);
+        assertEquals(3, explicit.getCountOfUnstableBars());
+        assertIndicatorNotEquals(fromBars,
+                new ROCVIndicator(BinaryOperationIndicator.sum(new VolumeIndicator(bars), 1), 3));
+        assertJsonRoundTrip(explicit);
     }
 }

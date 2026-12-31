@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.averages.MMAIndicator;
 import org.ta4j.core.indicators.helpers.TRIndicator;
 import org.ta4j.core.num.Num;
@@ -35,6 +36,20 @@ public class ATRIndicator extends AbstractIndicator<Num> {
      * @param tr       the {@link TRIndicator}
      * @param barCount the time frame
      */
+    /**
+     * Constructor with any high, low and close source, i.e. the average true range
+     * of another set of series.
+     *
+     * @param highPrice  the high series
+     * @param lowPrice   the low series
+     * @param closePrice the close series
+     * @param barCount   the time frame
+     * @since 0.22.3
+     */
+    public ATRIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice, Indicator<Num> closePrice, int barCount) {
+        this(new TRIndicator(highPrice, lowPrice, closePrice), barCount);
+    }
+
     public ATRIndicator(TRIndicator tr, int barCount) {
         super(tr.getBarSeries());
         this.trIndicator = tr;

@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.adx;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.Num;
 
@@ -15,22 +16,32 @@ import org.ta4j.core.num.Num;
  */
 public class DXIndicator extends CachedIndicator<Num> {
 
-    private final int barCount;
-    private final PlusDIIndicator plusDIIndicator;
-    private final MinusDIIndicator minusDIIndicator;
+    private final Indicator<Num> plusDIIndicator;
+    private final Indicator<Num> minusDIIndicator;
 
     /**
-     * Constructor.
+     * Constructor, using the directional indices of the bar series.
      *
      * @param series   the bar series
-     * @param barCount the bar count for {@link #plusDIIndicator} and
-     *                 {@link #minusDIIndicator}
+     * @param barCount the bar count for {@link PlusDIIndicator} and
+     *                 {@link MinusDIIndicator}
      */
     public DXIndicator(BarSeries series, int barCount) {
-        super(series);
-        this.barCount = barCount;
-        this.plusDIIndicator = new PlusDIIndicator(series, barCount);
-        this.minusDIIndicator = new MinusDIIndicator(series, barCount);
+        this(new PlusDIIndicator(series, barCount), new MinusDIIndicator(series, barCount));
+    }
+
+    /**
+     * Constructor with any directional index source, i.e. the same index calculated
+     * from another pair of series.
+     *
+     * @param plusDIIndicator  the {@code +DI} series
+     * @param minusDIIndicator the {@code -DI} series
+     * @since 0.22.3
+     */
+    public DXIndicator(Indicator<Num> plusDIIndicator, Indicator<Num> minusDIIndicator) {
+        super(plusDIIndicator);
+        this.plusDIIndicator = plusDIIndicator;
+        this.minusDIIndicator = minusDIIndicator;
     }
 
     @Override
@@ -51,6 +62,6 @@ public class DXIndicator extends CachedIndicator<Num> {
 
     @Override
     public String toString() {
-        return getClass().getSimpleName() + " barCount: " + barCount;
+        return getClass().getSimpleName();
     }
 }

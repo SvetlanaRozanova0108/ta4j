@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.donchian;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.Num;
 
@@ -12,30 +13,44 @@ import org.ta4j.core.num.Num;
  */
 public class DonchianChannelMiddleIndicator extends CachedIndicator<Num> {
 
-    private final int barCount;
-    private final DonchianChannelLowerIndicator lower;
-    private final DonchianChannelUpperIndicator upper;
+    private final Indicator<Num> lower;
+    private final Indicator<Num> upper;
 
     /**
-     * Constructor.
+     * Constructor, using the channel bands of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public DonchianChannelMiddleIndicator(BarSeries series, int barCount) {
-        super(series);
-        this.barCount = barCount;
-        this.lower = new DonchianChannelLowerIndicator(series, barCount);
-        this.upper = new DonchianChannelUpperIndicator(series, barCount);
+        this(new DonchianChannelLowerIndicator(series, barCount), new DonchianChannelUpperIndicator(series, barCount));
     }
 
+    /**
+     * Constructor with any channel band source, i.e. the middle of any two series.
+     *
+     * @param lower the lower band series
+     * @param upper the upper band series
+     * @since 0.22.3
+     */
+    public DonchianChannelMiddleIndicator(Indicator<Num> lower, Indicator<Num> upper) {
+        super(lower);
+        this.lower = lower;
+        this.upper = upper;
+    }
+
+    /**
+     * Constructor with explicit channel bands.
+     *
+     * @param series                        the bar series
+     * @param barCount                      the time frame
+     * @param donchianChannelLowerIndicator the lower band
+     * @param donchianChannelUpperIndicator the upper band
+     */
     public DonchianChannelMiddleIndicator(BarSeries series, int barCount,
             DonchianChannelLowerIndicator donchianChannelLowerIndicator,
             DonchianChannelUpperIndicator donchianChannelUpperIndicator) {
-        super(series);
-        this.barCount = barCount;
-        this.lower = donchianChannelLowerIndicator;
-        this.upper = donchianChannelUpperIndicator;
+        this(donchianChannelLowerIndicator, donchianChannelUpperIndicator);
     }
 
     @Override
@@ -51,7 +66,7 @@ public class DonchianChannelMiddleIndicator extends CachedIndicator<Num> {
 
     @Override
     public String toString() {
-        return getClass().getSimpleName() + "barCount: " + barCount;
+        return getClass().getSimpleName();
     }
 
 }

@@ -3,9 +3,11 @@
  */
 package org.ta4j.core.indicators.volume;
 
-import org.ta4j.core.Bar;
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.RecursiveCachedIndicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.VolumeIndicator;
 import org.ta4j.core.num.Num;
 
 /**
@@ -22,13 +24,30 @@ import org.ta4j.core.num.Num;
  */
 public class NVIIndicator extends RecursiveCachedIndicator<Num> {
 
+    private final Indicator<Num> priceIndicator;
+    private final Indicator<Num> volumeIndicator;
+
     /**
-     * Constructor.
+     * Constructor, using the close price and the volume of the bar series.
      *
      * @param series the bar series
      */
     public NVIIndicator(BarSeries series) {
-        super(series);
+        this(new ClosePriceIndicator(series), new VolumeIndicator(series));
+    }
+
+    /**
+     * Constructor with any price and volume source, i.e. the index is changed on
+     * the bars whose volume decreased in the same pair of series.
+     *
+     * @param priceIndicator  the series the change is taken from
+     * @param volumeIndicator the series deciding whether the index changes
+     * @since 0.22.3
+     */
+    public NVIIndicator(Indicator<Num> priceIndicator, Indicator<Num> volumeIndicator) {
+        super(priceIndicator);
+        this.priceIndicator = priceIndicator;
+        this.volumeIndicator = volumeIndicator;
     }
 
     @Override
@@ -37,22 +56,23 @@ public class NVIIndicator extends RecursiveCachedIndicator<Num> {
             return getBarSeries().numFactory().thousand();
         }
 
-        Bar currentBar = getBarSeries().getBar(index);
-        Bar previousBar = getBarSeries().getBar(index - 1);
+        Num currentVolume = volumeIndicator.getValue(index);
+        Num previousVolume = volumeIndicator.getValue(index - 1);
         Num previousValue = getValue(index - 1);
 
-        if (currentBar.getVolume().isLessThan(previousBar.getVolume())) {
-            Num currentPrice = currentBar.getClosePrice();
-            Num previousPrice = previousBar.getClosePrice();
+        if (currentVolume.isLessThan(previousVolume)) {
+            Num currentPrice = priceIndicator.getValue(index);
+            Num previousPrice = priceIndicator.getValue(index - 1);
             Num priceChangeRatio = currentPrice.minus(previousPrice).dividedBy(previousPrice);
             return previousValue.plus(priceChangeRatio.multipliedBy(previousValue));
         }
         return previousValue;
     }
 
+    /** @return the unstable count of the slowest of both sources */
     @Override
     public int getCountOfUnstableBars() {
-        return 0;
+        return Math.max(priceIndicator.getCountOfUnstableBars(), volumeIndicator.getCountOfUnstableBars());
     }
 
 }

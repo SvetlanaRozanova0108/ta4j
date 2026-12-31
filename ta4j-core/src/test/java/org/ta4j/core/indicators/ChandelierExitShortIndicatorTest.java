@@ -4,11 +4,24 @@
 package org.ta4j.core.indicators;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.HighPriceIndicator;
+import org.ta4j.core.indicators.helpers.HighestValueIndicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.LowestValueIndicator;
+import org.ta4j.core.indicators.helpers.TRIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
+import org.ta4j.core.indicators.helpers.VolumeIndicator;
+import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -66,5 +79,33 @@ public class ChandelierExitShortIndicatorTest extends AbstractIndicatorTest<Indi
         assertThat(Double.isNaN(ces.getValue(12).doubleValue())).isFalse();
         assertThat(Double.isNaN(ces.getValue(13).doubleValue())).isFalse();
         assertThat(Double.isNaN(ces.getValue(14).doubleValue())).isFalse();
+    }
+
+    /**
+     * Builds a small series with distinct open, high, low, close and volume values.
+     */
+    private BarSeries explicitBars() {
+        BarSeries bars = new MockBarSeriesBuilder().withNumFactory(numFactory).build();
+        double[][] values = { { 10, 12, 8, 11, 100 }, { 11, 14, 9, 13, 120 }, { 13, 15, 11, 12, 90 },
+                { 12, 16, 10, 15, 150 }, { 15, 18, 13, 17, 110 }, { 17, 19, 14, 16, 130 }, { 16, 20, 12, 18, 160 },
+                { 18, 21, 15, 19, 140 } };
+        for (double[] v : values) {
+            bars.barBuilder().openPrice(v[0]).highPrice(v[1]).lowPrice(v[2]).closePrice(v[3]).volume(v[4]).add();
+        }
+        return bars;
+    }
+
+    @Test
+    public void testExplicitLowAndAtrSources() {
+        BarSeries bars = explicitBars();
+        ChandelierExitShortIndicator fromBars = new ChandelierExitShortIndicator(bars, 3, 2);
+        ChandelierExitShortIndicator explicit = new ChandelierExitShortIndicator(
+                new LowestValueIndicator(new LowPriceIndicator(bars), 3), new ATRIndicator(bars, 3), 2);
+        assertIndicatorEquals(fromBars, explicit);
+        assertEquals(fromBars.getCountOfUnstableBars(), explicit.getCountOfUnstableBars());
+        assertIndicatorNotEquals(fromBars,
+                new ChandelierExitShortIndicator(new LowestValueIndicator(new LowPriceIndicator(bars), 3),
+                        BinaryOperationIndicator.sum(new ATRIndicator(bars, 3), 1), 2));
+        assertJsonRoundTrip(explicit);
     }
 }

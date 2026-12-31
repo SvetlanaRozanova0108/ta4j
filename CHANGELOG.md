@@ -24,12 +24,53 @@
   replacing the current bar high/low), `SqueezePro(x, n)` (momentum source), `StochasticOscillatorK(x, n)` and
   `AccelerationDeceleration(x)` / `AccelerationDeceleration(x, n, n)` (source instead of the median price). The
   existing period-only forms are unchanged and still use typical/close/high/low prices from the bar series.
+- **Explicit input series for the directional-movement, volume and price-structure families**: the
+  indicators gained `(Indicator<Num>, ...)` constructors (input series first, then periods) and the DSL registers them
+  as canonical forms: `TR(high, low, close)`, `ATR(high, low, close, n)`, `TypicalPrice(high, low, close)`,
+  `MedianPrice(high, low)`, `CloseLocationValue(high, low, close)`, `PlusDM(high, low)`, `MinusDM(high, low)`,
+  `PlusDI(atr, +DM, n)`, `MinusDI(atr, -DM, n)`, `DX(+DI, -DI)`, `ADX(+DI, -DI, n)`, `AroonOscillator(up, down)`,
+  `DonchianUpper(x, n)`, `DonchianLower(x, n)`, `DonchianMiddle(lower, upper)` (plus the `DonchianChannel*` twins),
+  `ChandelierExitLong(highestHigh, atr, k)`, `ChandelierExitShort(lowestLow, atr, k)`,
+  `Chop(trueRange, highestHigh, lowestLow, n, scaleTo)`, `MassIndex(high, low, emaPeriod, n)`,
+  `IntraDayMomentumIndex(open, close, n)`,
+  `IchimokuLine/TenkanSen/KijunSen(high, low, n)`, `IchimokuSenkouSpanA(conversion, base, offset)`,
+  `IchimokuSenkouSpanB(high, low, n, offset)`, `OBV(close, volume)`, `NVI(price, volume)`, `PVI(price, volume)`,
+  `PVO(x)`, `PVO(x, short, long)`, `ROCV(volume, n)`, `VWAP(price, volume, n)`, `MFI(price, volume, n)`,
+  `TimeSegmentedVolume(close, volume, n)`, `AccumulationDistribution(clv, volume)`,
+  `ChaikinMoneyFlow(clv, volume, n)`, `III(high, low, close, volume)` and, through the scanner,
+  `ChaikinOscillator(x, n, n)` / `RelativeVolumeStandardDeviation(volume, n)`. `SuperTrend`, its band indicators and
+  `ParabolicSar` still read bar prices directly from the series and are unchanged.
+- **Expression DSL second registration pass**: `BuiltinFunctions.registerExplicitInputForms` adds the forms that need
+  more than one input series after the reflective scan, which only derives forms with a single `Indicator` argument.
 
 ### Breaking
 - **Widened `WilliamsRIndicator` constructor parameters**: the four-argument constructor is now
   `WilliamsRIndicator(Indicator<Num> close, int barCount, Indicator<Num> high, Indicator<Num> low)` instead of taking
   `ClosePriceIndicator`/`HighPriceIndicator`/`LowPriceIndicator`. Existing code keeps compiling (the old arguments are
   subtypes); only binaries compiled against the narrow signature need a rebuild.
+- **`ADXIndicator` is built from the two directional indicators**: the indicator now keeps "+DI"/"-DI" series
+  (`ADXIndicator(Indicator<Num> plusDI, Indicator<Num> minusDI, int adxBarCount)`) and its `diBarCount` field is gone,
+  so `ADX(x, n)` is deliberately not part of the expression language -- smooth a DX series with `MMA(DX(...), n)`.
+  The same applies to `DXIndicator(Indicator<Num> plusDI, Indicator<Num> minusDI)`,
+  `AroonOscillatorIndicator(Indicator<Num> up, Indicator<Num> down)` and
+  `DonchianChannelMiddleIndicator(Indicator<Num> lower, Indicator<Num> upper)`: their parameters were widened from the
+  concrete indicator types to `Indicator<Num>`, source-compatible but a rebuild is needed for binaries compiled against
+  the narrow signature.
+- **Descriptors of the classes whose period became a child**: `DXIndicator`, `ADXIndicator`,
+  `AroonOscillatorIndicator` and `DonchianChannelMiddleIndicator` no longer serialize a `barCount`/`diBarCount`
+  parameter -- the window is now carried by the `+DI`/`-DI`, `AroonUp`/`AroonDown` and
+  `DonchianChannelLower`/`DonchianChannelUpper` children. Their JSON and their `toString()` changed accordingly, and
+  old descriptors of `IIIIndicator`, `MoneyFlowIndexIndicator`, `AccumulationDistributionIndicator`,
+  `ChaikinMoneyFlowIndicator`, `RelativeVolumeStandardDeviationIndicator` and the `Ichimoku*` indicators are matched to
+  the constructor positionally, so a hand-written descriptor must list children in constructor order
+  (high, low, close, volume / price, volume).
+- **`AroonOscillatorIndicator#getAroonUpIndicator()` and `#getAroonDownIndicator()`** now return `Indicator<Num>`
+  instead of `AroonUpIndicator`/`AroonDownIndicator`.
+- **Unstable-bar counts now follow their sources**: `TRIndicator`, `TypicalPriceIndicator`,
+  `CloseLocationValueIndicator`, `MedianPriceIndicator`, `OnBalanceVolumeIndicator`, `NVIIndicator` and
+  `PVIIndicator` report the maximum of their input series instead of `0`, `PlusDMIndicator`/`MinusDMIndicator` report
+  that maximum plus one, and `ROCVIndicator`, `AccumulationDistributionIndicator` and `ChaikinMoneyFlowIndicator`
+  include the warm-up of the injected series. For indicators built from plain bar prices the numbers are unchanged.
 
 ### Changed
 - **`AccelerationDecelerationIndicator` serialization is now faithful**: the price source and both periods
@@ -41,8 +82,25 @@
   the concrete input type is wrong, the error names the type that is required (`ATR(x, n)` needs a `TRIndicator`).
   Resolution order within one arity is now derived from the parameter types only (most specific input first), so the
   registered language no longer depends on the unspecified order of `Class#getConstructors()`.
+- **`MedianPriceIndicator`, `TRIndicator`, `TypicalPriceIndicator` and `CloseLocationValueIndicator` compute from
+  indicator sources** (high/low/close, with the bar series as fallback) instead of reading `Bar` objects, so an
+  explicit-input instance also works on a derived series.
+- **`ChaikinMoneyFlowIndicator` sums CLV-times-volume itself** rather than going through `RunningTotalIndicator`, so
+  the volume window no longer depends on a mutable fast path; the unstable count is unchanged.
+- **`PPOIndicator` serialization is now faithful**: both periods (`shortBarCount`, `longBarCount`) are recorded as
+  fields while the two EMAs are `transient` derived caches, so `PPO` and `PVO` restore with their own time frames
+  instead of the default 12/26.
+- **`AroonUpIndicator` and `AroonDownIndicator` mark their rolling extreme as `transient`**: the derived
+  `HighestValueIndicator`/`LowestValueIndicator` is no longer serialized as a child, so a round trip no longer wraps
+  the extreme window around itself.
+- **`IntraDayMomentumIndexIndicator` keeps its open and close series**: the two smoothing `SMAIndicator`s became
+  `transient` caches and the real body is `close - open` of the injected series, so the descriptor lists an
+  `OpenPrice`/`ClosePrice` child pair instead of the two moving averages.
 
 ### Fixed
+- **`ChopIndicator` no longer throws `NumberFormatException` below its unstable count**: with `DecimalNum` the
+  base-10 log of the not yet available true-range sum was converted through `NumFactory#numOf(double)`; unstable
+  indexes now return `NaN` like the other indicators.
 - **Publish-release manual dispatch inputs**: `publish-release.yml` now reads `workflow_dispatch` metadata from event inputs so manual reruns correctly receive `releaseVersion`/`releaseCommit`.
 
 ## 0.22.2 (2026-02-15)

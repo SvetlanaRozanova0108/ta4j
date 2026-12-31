@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.volume;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.averages.EMAIndicator;
 import org.ta4j.core.num.Num;
@@ -17,20 +18,42 @@ import org.ta4j.core.num.Num;
  */
 public class ChaikinOscillatorIndicator extends CachedIndicator<Num> {
 
-    private final AccumulationDistributionIndicator accumulationDistributionIndicator;
-    private final EMAIndicator emaShort;
-    private final EMAIndicator emaLong;
+    private final Indicator<Num> accumulationDistributionIndicator;
+    private final int shortBarCount;
+    private final int longBarCount;
+    private final transient EMAIndicator emaShort;
+    private final transient EMAIndicator emaLong;
 
     /**
-     * Constructor.
+     * Constructor, using the accumulation distribution line of the bar series.
      *
      * @param series        the {@link BarSeries}
      * @param shortBarCount the bar count for {@link #emaShort} (usually 3)
      * @param longBarCount  the bar count for {@link #emaLong} (usually 10)
      */
     public ChaikinOscillatorIndicator(BarSeries series, int shortBarCount, int longBarCount) {
-        super(series);
-        this.accumulationDistributionIndicator = new AccumulationDistributionIndicator(series);
+        this(new AccumulationDistributionIndicator(series), shortBarCount, longBarCount);
+    }
+
+    /**
+     * Constructor with any accumulation line source, i.e. the same oscillator
+     * calculated from another series.
+     *
+     * @param accumulationDistributionIndicator the accumulation line series, i.e.
+     *                                          an
+     *                                          {@link AccumulationDistributionIndicator}
+     * @param shortBarCount                     the bar count of the short average
+     *                                          (usually 3)
+     * @param longBarCount                      the bar count of the long average
+     *                                          (usually 10)
+     * @since 0.22.3
+     */
+    public ChaikinOscillatorIndicator(Indicator<Num> accumulationDistributionIndicator, int shortBarCount,
+            int longBarCount) {
+        super(accumulationDistributionIndicator);
+        this.accumulationDistributionIndicator = accumulationDistributionIndicator;
+        this.shortBarCount = shortBarCount;
+        this.longBarCount = longBarCount;
         this.emaShort = new EMAIndicator(accumulationDistributionIndicator, shortBarCount);
         this.emaLong = new EMAIndicator(accumulationDistributionIndicator, longBarCount);
     }
@@ -53,5 +76,10 @@ public class ChaikinOscillatorIndicator extends CachedIndicator<Num> {
     public int getCountOfUnstableBars() {
         int emaUnstableBars = Math.max(emaShort.getCountOfUnstableBars(), emaLong.getCountOfUnstableBars());
         return accumulationDistributionIndicator.getCountOfUnstableBars() + emaUnstableBars;
+    }
+
+    @Override
+    public String toString() {
+        return getClass().getSimpleName() + " shortBarCount: " + shortBarCount + " longBarCount: " + longBarCount;
     }
 }

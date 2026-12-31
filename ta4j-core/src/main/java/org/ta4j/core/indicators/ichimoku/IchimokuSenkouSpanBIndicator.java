@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.ichimoku;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.NaN;
 import org.ta4j.core.num.Num;
@@ -18,13 +19,13 @@ import org.ta4j.core.num.Num;
 public class IchimokuSenkouSpanBIndicator extends CachedIndicator<Num> {
 
     /** Ichimoku avg line indicator. */
-    private final IchimokuLineIndicator lineIndicator;
+    private final Indicator<Num> lineIndicator;
 
     /** Displacement on the chart (usually 26). */
     private final int offset;
 
     /**
-     * Constructor with {@code barCount} = 52 and {@code offset} = 26.
+     * Constructor, using the prices of the bar series.
      *
      * @param series the bar series
      */
@@ -33,25 +34,50 @@ public class IchimokuSenkouSpanBIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Constructor.
+     * Constructor, using the prices of the bar series.
      *
      * @param series   the bar series
-     * @param barCount the time frame (usually 52)
+     * @param barCount the time frame of the leading line
      */
     public IchimokuSenkouSpanBIndicator(BarSeries series, int barCount) {
         this(series, barCount, 26);
     }
 
     /**
-     * Constructor.
+     * Constructor, using the prices of the bar series.
      *
      * @param series   the bar series
-     * @param barCount the time frame (usually 52)
-     * @param offset   displacement on the chart
+     * @param barCount the time frame of the leading line
+     * @param offset   the number of bars the line is displaced by
      */
     public IchimokuSenkouSpanBIndicator(BarSeries series, int barCount, int offset) {
-        super(series);
-        this.lineIndicator = new IchimokuLineIndicator(series, barCount);
+        this(new IchimokuLineIndicator(series, barCount), offset);
+    }
+
+    /**
+     * Constructor with any high and low source, i.e. the same leading span
+     * calculated from another pair of series.
+     *
+     * @param highPrice the high series
+     * @param lowPrice  the low series
+     * @param barCount  the time frame of the leading line
+     * @param offset    the number of bars the line is displaced by
+     * @since 0.22.3
+     */
+    public IchimokuSenkouSpanBIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice, int barCount, int offset) {
+        this(new IchimokuLineIndicator(highPrice, lowPrice, barCount), offset);
+    }
+
+    /**
+     * Constructor with any leading line source.
+     *
+     * @param lineIndicator the leading line series
+     * @param offset        the number of bars the line is displaced by
+     * @since 0.22.3
+     */
+    public IchimokuSenkouSpanBIndicator(Indicator<Num> lineIndicator, int offset) {
+        super(lineIndicator);
+        this.lineIndicator = lineIndicator;
         this.offset = offset;
     }
 

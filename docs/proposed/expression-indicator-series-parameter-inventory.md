@@ -73,6 +73,9 @@
 
 ### 2.4 Группа A4 — ряд неявный, но единый `x` недостаточен: нужно несколько входов (36)
 
+> Закрыто в P3 (2026-12-31), кроме `SuperTrend`/полос и `ParabolicSar` — они читают `Bar`ы напрямую,
+> см. «Итог P3». Целевые формы ниже уточнены фактическими конструкторами.
+
 Для этих функций «один входной ряд» — псевдо-параметр: им нужны разные последовательности
 (High/Low, Close/Volume, +DM/−DM). Правильная целевая форма — несколько явных входов; делается
 ручными обёртками в `BuiltinFunctions` (ручной `reg` допускает любое число аргументов-индикаторов —
@@ -94,6 +97,9 @@
 `SuperTrend(high, low, n, k)`, `ParabolicSar(high, low)`, `Chop(high, low, n[, scaleTo])`.
 
 ### 2.5 Группа A5 — built-in-функции с неявной серией (6 имён)
+
+> Закрыто в P3 (2026-12-31): `DonchianUpper(x, n)`, `DonchianLower(x, n)`, `DonchianMiddle(lower, upper)`,
+> `MFI(price, volume, n)`, `OBV(close, volume)`; `SuperTrend` — сознательный отказ (читает `Bar`ы).
 
 Заложены в `ExpressionIndicator.BuiltinFunctions`, всегда берут `BarSeries` выражения. В статистику как
 отдельные имена здесь считаются `DonchianUpper/Lower/Middle`, `MFI`, `OBV` (5 шт.); `SuperTrend` уже учтён
@@ -317,8 +323,9 @@
       `StochasticOscillatorKIndicator(Indicator<Num>, int)`, `WilliamsRIndicator(Indicator<Num>, int)`
       (четвёрочный конструктор `WilliamsRIndicator` расширен до `Indicator<Num>`-параметров).
       Ослабление типа входа в `ATRIndicator` сознательно НЕ сделано — см. «Итог P2».
-* [ ] P3 Ручные обёртки A4/A5 (порядок аргументов: ценовые входы → периоды → множители); `DonchianUpper`
-      реализовать через `MaxValue(x, n)`, чтобы не дублировать `DonchianChannelUpper`.
+* [x] P3 Ручные обёртки A4/A5 (порядок аргументов: входные серии → периоды → множители). `DonchianUpper/Lower`
+      повёрнуты к `DonchianChannelUpper/LowerIndicator(x, n)` — дублирования через `MaxValue(x, n)` не появилось.
+      Детали и отказы — «Итог P3».
 * [ ] P4 `Correlation`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`, `JMA`, `NetMomentum`,
       `KiJunV2`, `KeltnerUpper`, `KeltnerLower`, алиас `MACDHist`.
 * [ ] P5 `BoolAsNumberIndicator` (1/0/NaN) + регистрация 28 Boolean-индикаторов; отдельно
@@ -371,6 +378,53 @@
   по-прежнему называет требуемый `TRIndicator`. Ослабление также сделала бы `getTRIndicator()` nullable или
   ломающим API. Если понадобится ATR от «своего» TR (другая серия/таймфрейм) — это P6/мультитаймфрейм.
 
+### Итог P3 (выполнено 2026-12-31)
+
+* Срез языка: **268 имён → 364 формы** (+45 форм). Раздел 8 `EXPRESSION_GUIDE.md` перегенерирован из
+  golden-файла `ta4j-core/src/test/resources/expression-function-signatures.txt` (364 строки, +45 новых форм,
+  все новые формы собираются — `ExpressionFunctionSignatureTest`).
+* Группа A4 и A5 закрыта, кроме сознательных отказов (ниже). Объём: 41 новый публичный конструктор
+  `(Indicator<Num>, ...)` с `@since 0.22.3` (в том числе `IntraDayMomentumIndexIndicator(open, close, n)`) +
+  ручные DSL-формы во втором проходе реестра.
+* **Конвенция P3** (зафиксирована здесь и в `CHANGELOG.md`): класс хранит входные серии полями в порядке
+  параметров конструктора, всё производное (`HighestValueIndicator`, EMA, `DifferenceIndicator`, …) —
+  `transient`; round-trip обязан восстанавливать реальные входы, а не пересобирать их из баров серии.
+  Порядок аргументов: **входные серии (H, L, C, V / price, volume) → периоды → вещественный множитель**.
+  Этот порядок важнее позиционной совместимости старых дескрипторов: дети сопоставляются с параметрами
+  позиционно, поэтому JSON и `toString()` затронутых классов изменились — изменения вынесены в
+  `CHANGELOG.md` как Breaking.
+* У `DXIndicator`, `ADXIndicator`, `AroonOscillatorIndicator` и `DonchianChannelMiddleIndicator` период больше
+  не собственное поле — он несут дети (`+DI`/`-DI`, `AroonUp`/`AroonDown`, `DonchianChannelLower`/
+  `DonchianChannelUpper`). Ловушка `ADX(x, n)` обходится без одно-индикаторного конструктора: явный ADX —
+  `ADX(+DI, -DI, adxBarCount)`, а из ряда DX — `MMA(DX(...), n)`.
+* `ATRIndicator` остался строгим: явный ATR по-прежнему `ATR(TR(), n)`; добавлен `ATRIndicator(high, low, close, n)`,
+  который строит `TRIndicator(h, l, c)` сам.
+* Сознательные отказы: `SuperTrendIndicator`, `SuperTrendUpperBandIndicator`, `SuperTrendLowerBandIndicator` и
+  `ParabolicSarIndicator` читают `Bar`ы напрямую (`getBarSeries().getBar(i)`) и несут состояние от шага к шагу,
+  поэтому явный вход требует переписывания ядра — формы не добавлены, ограничения описаны в `EXPRESSION_GUIDE.md`.
+* У `IntraDayMomentumIndexIndicator` дескриптор тоже изменился: `OpenPrice`/`ClosePrice` стали полями, а два
+  `SMAIndicator` — `transient`, то есть дети дескриптора — ценовые ряды, а не скользящие.
+* `CMF` переведён на собственный цикл суммы «CLV × объём» (без `RunningTotalIndicator`), `AccumulationDistribution`
+  и `ChaikinMoneyFlow` принимают `(clv, volume)` без кастов; геттеры `AroonOscillatorIndicator` сужены до
+  `Indicator<Num>`.
+* Реестр: ручные формы добавляются **вторым проходом** — `BuiltinFunctions.registerExplicitInputForms(REGISTRY)`
+  после автоскана, иначе `registerIfAbsent` блокирует имя за авто-записью. Формы, которые автоскан даёт сам,
+  вручную не регистрируются: `ROCV(x, n)`, `RelativeVolumeStandardDeviation(x, n)`, `ChaikinOscillator(x, n, n)`,
+  `PVO(x)`, `PVO(x, n, n)`, `DonchianChannelUpper/Lower(x, n)`, `IchimokuSenkouSpanB(x, n)`,
+  `IchimokuChikouSpan(x, n)`.
+* Попутно закрыты три дефекта сериализации/чисел, всплывшие на round-trip: `ChopIndicator` бросал
+  `NumberFormatException` (`DecimalNum`) на индексах ниже прогрева — теперь `NaN`; `PPOIndicator` (и `PVO`) терял
+  периоды при round-trip — периоды стали полями, EMA — `transient`; `AroonUp/AroonDownIndicator` при round-trip
+  оборачивали своё окно экстремумов само в себя — `HighestValueIndicator`/`LowestValueIndicator` помечены
+  `transient`.
+* Тесты: в ~24 затронутых `*IndicatorTest` — общий шаблон (8 баров с различными OHLCV через
+  `MockBarSeriesBuilder.barBuilder()`), делегирование `(BarSeries, ...)` → `(Indicator<Num>, ...)`, равенство
+  `getCountOfUnstableBars()`, `assertIndicatorNotEquals` на подмене источника (подбирается по инвариантности
+  класса: `product(x, 2)` для объёмных осцилляторов, `sum(x, 1)`/`sum(x, 100)` там, где вход входит в отношение),
+  и `TestUtils.assertJsonRoundTrip`. Прогон `ta4j-core`: **4664 теста, 0 failures, 0 errors, 0 skipped**; полная
+  сборка `scripts/run-full-build-quiet.sh`: **5331 тест, 0 failures, 0 errors, 4 skipped** (4 — headless-GUI и
+  benchmark-тесты `ta4j-examples`, пропускаются и на базе).
+
 ---
 
 ## 7. Принятые решения (2026-12-31)
@@ -386,6 +440,8 @@
    `IntraDayMomentumIndex` получают явные входы через `reg(...)` в `BuiltinFunctions` (A4 + A5,
    ~41 имя). Лимит автоскана «один индикатор-аргумент» (5.5) **не** снимается: многовходовые формы —
    только явные ручные обёртки, чтобы порядок аргументов оставался читаемым и документированным.
+   Уточнение по факту P3: `SuperTrend` (+ полосы) и `ParabolicSar` явных входов не получили — эти три класса
+   читают `Bar`ы напрямую и несут состояние от шага к шагу.
 3. **Из расширений языка в этом цикле — только мост `Bool → Num`** (B3, фаза P5: свечные паттерны,
    `UpTrend/DownTrend`, `Renko*`, `CrossesAbove/CrossesBelow`).
 4. **Вне объёма этого цикла:** keyword/enum-аргументы → pivot points и reversal (B4, 5 функций),

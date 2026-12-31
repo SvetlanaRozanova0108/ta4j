@@ -3,7 +3,7 @@
 Документ описывает, как писать строки-выражения для `org.ta4j.core.indicators.expression.ExpressionIndicator`: синтаксис, как разрешаются имена и параметры, какие функции доступны и какие аргументы каждая требует.
 
 Списки функций и форм в разделе 8 сверены с фактическим реестром движка (`ExpressionIndicator.getFunctionNames()` и
-`ExpressionIndicator.getFunctionSignatures()`): **268 имён, 319 форм**.
+`ExpressionIndicator.getFunctionSignatures()`): **268 имён, 364 формы**.
 
 ---
 
@@ -97,6 +97,10 @@ SMA(Close, 5                         // НЕВЕРНО: missing ')' after 'SMA'
 | `MedianPrice` | (H+L)/2 | |
 
 Дополнительно доступны (авто-регистрация, все без аргументов): `TR`, `RealBody`, `UpperShadow`, `LowerShadow`, `CloseLocationValue`, `ClosePriceDifference`, `ClosePriceRatio`, `PlusDM`, `MinusDM`.
+
+Большинство из них принимает и явные входные серии — тот же индекс, применённый к другим рядам:
+`TR(high, low, close)`, `TypicalPrice(high, low, close)`, `MedianPrice(high, low)`, `CloseLocationValue(high, low, close)`,
+`PlusDM(high, low)`, `MinusDM(high, low)`.
 
 Пример: `(SMA (AVG High Low) 10)` ≡ `SMA(MedianPrice, 10)` — оба дают среднее (H+L)/2.
 
@@ -200,25 +204,34 @@ A-B(Close, Lag(DayHigh, 1))
 | `PPO(x)`, `PPO(x, short, long)` | %MACD; арность 2 не зарегистрирована |
 | `BollingerUpper(x, n[, k])`, `BollingerLower(x, n[, k])`, `BollingerBandWidth(x, n[, k])` | k — множитель σ, по умолчанию 2 |
 | `BollingerBandsMiddle(x)` | средняя полоса (SMA) от входной серии |
-| `DonchianUpper(n)`, `DonchianLower(n)`, `DonchianMiddle(n)` | по High/Low серии; есть авто-двойники `DonchianChannelUpper/Lower/Middle(n)` |
+| `DonchianUpper(n)`, `DonchianUpper(x, n)`, `DonchianLower(n)`, `DonchianLower(x, n)`, `DonchianMiddle(n)`, `DonchianMiddle(lower, upper)` | верх/низ окна по High или Low; у `DonchianMiddle` две серии — нижняя и верхняя граница; авто-двойники `DonchianChannelUpper(x, n)`, `DonchianChannelLower(x, n)`, `DonchianChannelMiddle(x, x)` |
 | `SuperTrend()`, `SuperTrend(n, multiplier)` | арность 1 не зарегистрирована; `SuperTrendUpperBand()`, `SuperTrendLowerBand()` |
 | `KeltnerChannelMiddle(n)`, `KeltnerChannelMiddle(x, n)` | без `x` — по Close |
-| `ADX(n)`, `ADX(n1, n2)` | второй вариант — отдельные периоды DI и ADX |
-| `DX(n)`, `PlusDI(n)`, `MinusDI(n)` | авто, только периоды |
+| `ADX(n)`, `ADX(n1, n2)`, `ADX(+DI, -DI, n)` | второй вариант — отдельные периоды DI и ADX; третья форма принимает готовые ряды +DI и -DI. Узкой формы `ADX(x, n)` нет: из ряда DX используйте `MMA(DX(...), n)` |
+| `DX(n)`, `DX(+DI, -DI)`, `PlusDI(n)`, `PlusDI(atr, +DM, n)`, `MinusDI(n)`, `MinusDI(atr, -DM, n)`, `PlusDM([high, low])`, `MinusDM([high, low])` | `DX` — два направления, `DI` — сглаженный ATR и соответствующий DM, `DM` — пара High/Low |
 | `CCI(n)`, `CCI(x, n)` | без `x` — по типичной цене |
 | `WilliamsR(n)`, `WilliamsR(x, n)` | `x` — цена против High/Low серии |
 | `RWIHigh(n)`, `RWIHigh(x, n)`, `RWILow(n)`, `RWILow(x, n)` | `x` заменяет High/Low текущего бара, экстремум окна — из баров |
-| `ATR(n)`, `ATR(TR(), n)` | вторая форма принимает только `TRIndicator` |
-| `AroonUp(n)`, `AroonUp(x, n)`, `AroonDown(n)`, `AroonDown(x, n)`, `AroonOscillator(n)` | без `x` — по High/Low |
+| `ATR(n)`, `ATR(TR(), n)`, `ATR(high, low, close, n)` | форма `(x, n)` принимает только `TRIndicator`; тройка цен строит TR сама |
+| `AroonUp(n)`, `AroonUp(x, n)`, `AroonDown(n)`, `AroonDown(x, n)`, `AroonOscillator(n)`, `AroonOscillator(up, down)` | без `x` — по High/Low; осциллятор принимает готовые ряды AroonUp и AroonDown |
 | `TrueStrengthIndex(x)`, `TrueStrengthIndex(x, short, long)`, `ConnorsRsi(x)`, `KST(x)`, `SchaffTrendCycle(x)`, `CoppockCurve(x)`, `Streak(x)` | |
 | `MacdV()`, `MacdV(x)`, `MacdV(n1, n2)`, `MacdV(x, n1, n2)` | MACD по объёму |
-| `SqueezePro(n)`, `SqueezePro(x, n)`, `Chop(n, scaleTo)`, `IntraDayMomentumIndex(n)`, `KRI(n)`, `KRI(x, n)`, `MassIndex(n1, n2)`, `RAVI(x, n1, n2)` | `SqueezePro(x, n)` — моментум и полосы Боллинджера по другой серии, ширина канала Кельтнера — по TR и High/Low баров; у `Chop` и `IntraDayMomentumIndex` аргументы — только периоды |
-| `IchimokuTenkanSen([n])`, `IchimokuKijunSen([n])`, `IchimokuSenkouSpanA([n1, n2])`, `IchimokuSenkouSpanB([n[, offset]])`, `IchimokuChikouSpan([n])`, `IchimokuLine(n)` | периоды по умолчанию — 9/26/52 |
-| `ParabolicSar()`, `ChandelierExitLong()`, `ChandelierExitShort()`, `AwesomeOscillator()`, `AwesomeOscillator(x)`, `AwesomeOscillator(x, n1, n2)`, `TrendLineSupport([n][, n])`, `TrendLineResistance([n][, n])`, `RecentFractalSwingHigh([n])`, `RecentFractalSwingLow([n])`, `RecentZigZagSwingHigh()`, `RecentZigZagSwingLow()` | без аргументов — дефолты классов |
+| `SqueezePro(n)`, `SqueezePro(x, n)`, `Chop(n, scaleTo)`, `Chop(tr, hh, ll, n, scaleTo)`, `IntraDayMomentumIndex(n)`, `IntraDayMomentumIndex(open, close, n)`, `KRI(n)`, `KRI(x, n)`, `MassIndex(n1, n2)`, `MassIndex(high, low, n1, n2)`, `RAVI(x, n1, n2)` | `SqueezePro(x, n)` — моментум и полосы Боллинджера по другой серии, ширина канала Кельтнера — по TR и High/Low баров; `Chop(tr, hh, ll, n, scaleTo)` — сумма TR и границы окна, обычно `ATR(x, 1)`, `MaxValue(High, n)`, `MinValue(Low, n)`; `IntraDayMomentumIndex(open, close, n)` — тело свечи считается как `close - open` |
+| `IchimokuLine([n])`, `IchimokuLine(high, low, n)`, `IchimokuTenkanSen([n])`, `IchimokuTenkanSen(high, low, n)`, `IchimokuKijunSen([n])`, `IchimokuKijunSen(high, low, n)`, `IchimokuSenkouSpanA([n1, n2])`, `IchimokuSenkouSpanA(conversion, base, offset)`, `IchimokuSenkouSpanB([n[, offset]])`, `IchimokuSenkouSpanB(high, low, n, offset)`, `IchimokuChikouSpan([n])`, `IchimokuChikouSpan(x, n)` | периоды по умолчанию — 9/26/52 |
+| `ParabolicSar()`, `ChandelierExitLong()`, `ChandelierExitLong(hh, atr, k)`, `ChandelierExitShort()`, `ChandelierExitShort(ll, atr, k)`, `AwesomeOscillator()`, `AwesomeOscillator(x)`, `AwesomeOscillator(x, n1, n2)`, `TrendLineSupport([n][, n])`, `TrendLineResistance([n][, n])`, `RecentFractalSwingHigh([n])`, `RecentFractalSwingLow([n])`, `RecentZigZagSwingHigh()`, `RecentZigZagSwingLow()` | без аргументов — дефолты классов; `ChandelierExitLong(hh, atr, k)` ждёт готовый максимум High за окно (`MaxValue(High, n)`) и ATR, `ChandelierExitShort(ll, atr, k)` — минимум Low и ATR |
 | `AccelerationDeceleration()`, `AccelerationDeceleration(x)`, `AccelerationDeceleration(n1, n2)`, `AccelerationDeceleration(x, n1, n2)` | без `x` — по MedianPrice |
 
 ### Объёмные / поток денег
-`OBV()` (он же `OnBalanceVolume()`), `MFI(n)` (он же `MoneyFlowIndex(n)`), авто: `AccumulationDistribution()`, `ChaikinMoneyFlow(n)`, `ChaikinOscillator([n1, n2])`, `NVI()`, `PVI()`, `PVO([n][, n])`, `VWAP(n)`, `MVWAP(VWAP(n), n)` (первый аргумент — именно `VWAPIndicator`), `ROCV(n)`, `TimeSegmentedVolume(n)`, `RelativeVolumeStandardDeviation(n)`, `III()`.
+`OBV([close, volume])` (он же `OnBalanceVolume`), `MFI([price, volume,] n)` (он же `MoneyFlowIndex`),
+`NVI([price, volume])`, `PVI([price, volume])`, `PVO([n][, n])`, `PVO(x)`, `PVO(x, short, long)`,
+`VWAP([price, volume,] n)`, `AccumulationDistribution([clv, volume])`, `ChaikinMoneyFlow([clv, volume,] n)`,
+`ChaikinOscillator([x,] n1, n2)`, `TimeSegmentedVolume([close, volume,] n)`, `ROCV([volume,] n)`,
+`RelativeVolumeStandardDeviation([volume,] n)`, `III([high, low, close, volume])`,
+`MVWAP(VWAP(n), n)` (первый аргумент — именно `VWAPIndicator`).
+
+Явный вход — обычный аргумент `x`: `VWAP(TypicalPrice, Volume, 14)`, `MFI(TypicalPrice, Volume, 14)`,
+`AccumulationDistribution(CloseLocationValue, Volume)`, `III(High, Low, Close, Volume)`. Без него ряд берётся
+из баров серии (цена — типичная или закрытия, объём — объём бара), то есть короткие формы не меняются.
 
 ### Статистика и вспомогательные
 | Функция | Параметры | Синоним (авто) |
@@ -307,7 +320,7 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 
 ---
 
-## 8. Приложение: полный список функций (268 имён, 319 форм)
+## 8. Приложение: полный список функций (268 имён, 364 формы)
 
 Регистр имён в строке не важен (`aroonup`, `AroonUp` и `AROONUP` — одно имя); ниже имена приведены так, как их зарегистрировал реестр — авто-записи всегда верхним регистром. Роли аргументов: `x` — числовая серия, `n`/`s`/`l` — целый период ≥ 1 (литерал или параметр), `k` — вещественное число, `a` — серия или число.
 
@@ -317,61 +330,69 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 
 `(a, a...)` — 2 и более аргумента, каждый — серия или число (7):
 `Add And Avg Max Min Multiply Or`
-`Add And Avg Max Min Multiply Or`
 
 ### Без аргументов — 81 форма
 
 `()` — аргументов нет — индикатор берёт OHLCV из серии (81):
-`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION Amount APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT Close CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG FEBRUARYFLAG FRIDAYFLAG High HIGHPRICE HOUROFDAY ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III JANUARYFLAG JULYFLAG JUNEFLAG Low LOWERSHADOW LOWPRICE MACDV MARCHFLAG MAYFLAG MedianPrice MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME Open OPENPRICE PARABOLICSAR PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SUNDAYFLAG SuperTrend SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW Volume WEDNESDAYFLAG`
-`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION Amount APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT Close CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG FEBRUARYFLAG FRIDAYFLAG High HIGHPRICE HOUROFDAY ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III JANUARYFLAG JULYFLAG JUNEFLAG Low LOWERSHADOW LOWPRICE MACDV MARCHFLAG MAYFLAG MedianPrice MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME Open OPENPRICE PARABOLICSAR PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SUNDAYFLAG SuperTrend SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW Volume WEDNESDAYFLAG`
+`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR Amount CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO Close DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG FEBRUARYFLAG FRIDAYFLAG HIGHPRICE HOUROFDAY High ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III JANUARYFLAG JULYFLAG JUNEFLAG LOWERSHADOW LOWPRICE Low MACDV MARCHFLAG MAYFLAG MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR MedianPrice NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME OPENPRICE Open PARABOLICSAR PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SUNDAYFLAG SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND SuperTrend THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW Volume WEDNESDAYFLAG`
 
-### Один аргумент — 94 формы
+### Один аргумент — 95 форм
 
 `(n)` — один аргумент — целый период (серия берётся из баров) (42):
-`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DonchianLower DonchianMiddle DonchianUpper DPO DX ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT VWAP WILLIAMSR`
-`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DonchianLower DonchianMiddle DonchianUpper DPO DX ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT VWAP WILLIAMSR`
+`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DPO DX DonchianLower DonchianMiddle DonchianUpper ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT VWAP WILLIAMSR`
 
-`(x)` — один аргумент — входная серия (52):
-`Abs ACCELERATIONDECELERATION ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE Cos CosD Cosh CoshD CUMULATIVEPRODUCT DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA ELLIOTTINVALIDATIONLEVEL ELLIOTTPROJECTION Exp GAIN KALMANFILTER KAMA KST Lag Ln Log LOSS MACD MACDV Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE SCHAFFTRENDCYCLE Sin SinD Sinh SinhD Sqrt STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Tan TanD Tanh TanhD TRUESTRENGTHINDEX`
-`Abs ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE Cos CosD Cosh CoshD CUMULATIVEPRODUCT DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA ELLIOTTINVALIDATIONLEVEL ELLIOTTPROJECTION Exp GAIN KALMANFILTER KAMA KST Lag Ln Log LOSS MACD MACDV Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE SCHAFFTRENDCYCLE Sin SinD Sinh SinhD Sqrt STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Tan TanD Tanh TanhD TRUESTRENGTHINDEX`
+`(x)` — один аргумент — входная серия (53):
+`ACCELERATIONDECELERATION ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR Abs BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE CUMULATIVEPRODUCT Cos CosD Cosh CoshD DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA ELLIOTTINVALIDATIONLEVEL ELLIOTTPROJECTION Exp GAIN KALMANFILTER KAMA KST LOSS Lag Ln Log MACD MACDV Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE PVO SCHAFFTRENDCYCLE STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Sin SinD Sinh SinhD Sqrt TRUESTRENGTHINDEX Tan TanD Tanh TanhD`
 
-### Два аргумента — 113 форм
+### Два аргумента — 133 формы
 
 `(n, k)` — период + вещественный множитель (1):
-`SuperTrend`
 `SuperTrend`
 
 `(n, n)` — два целых периода (серия берётся из баров) (11):
 `ACCELERATIONDECELERATION ADX CHAIKINOSCILLATOR CHOP ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB MACDV MASSINDEX PVO TRENDLINERESISTANCE TRENDLINESUPPORT`
-`ACCELERATIONDECELERATION ADX CHAIKINOSCILLATOR CHOP ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB MACDV MASSINDEX PVO TRENDLINERESISTANCE TRENDLINESUPPORT`
 
-`(x, n)` — серия + период (69):
-`AROONDOWN AROONUP ATMA ATR BollingerBandWidth BollingerLower BollingerUpper CCI CMO DEMA DOUBLEEMA DPO EMA ExpAvg Fisher HIGHESTVALUE HMA KAMA KELTNERCHANNELMIDDLE KRI Lag LinWgtAvg LOWESTVALUE LSMA LWMA MACDSignal MaxValue MCGINLEYMA MeanDev MEANDEVIATION MinValue MMA Momentum MovAvg MVWAP PERCENTRANK PERIODICALGROWTHRATE Pow PREVIOUSVALUE ROC RSI RUNNINGTOTAL RWIHIGH RWILOW SIGMA SIMPLELINEARREGRESSION SMA SMMA SQUEEZEPRO STANDARDDEVIATION STANDARDERROR StdDev StdErr STOCHASTIC STOCHASTICOSCILLATORK STOCHASTICRSI Sum TEMA TMA TRIPLEEMA UlcerIndex UNSTABLE Variance VolWgtAvg VWMA WILDERSMA WILLIAMSR WMA ZLEMA`
-`AROONDOWN AROONUP ATMA ATR BollingerBandWidth BollingerLower BollingerUpper CMO DEMA DOUBLEEMA DPO EMA ExpAvg Fisher HIGHESTVALUE HMA KAMA KELTNERCHANNELMIDDLE KRI Lag LinWgtAvg LOWESTVALUE LSMA LWMA MACDSignal MaxValue MCGINLEYMA MeanDev MEANDEVIATION MinValue MMA Momentum MovAvg MVWAP PERCENTRANK PERIODICALGROWTHRATE Pow PREVIOUSVALUE ROC RSI RUNNINGTOTAL SIGMA SIMPLELINEARREGRESSION SMA SMMA STANDARDDEVIATION STANDARDERROR StdDev StdErr STOCHASTIC STOCHASTICRSI Sum TEMA TMA TRIPLEEMA UlcerIndex UNSTABLE Variance VolWgtAvg VWMA WILDERSMA WMA ZLEMA`
+`(x, n)` — серия + период (77):
+`AROONDOWN AROONUP ATMA ATR BollingerBandWidth BollingerLower BollingerUpper CCI CMO DEMA DONCHIANCHANNELLOWER DONCHIANCHANNELUPPER DOUBLEEMA DPO DonchianLower DonchianUpper EMA ExpAvg Fisher HIGHESTVALUE HMA ICHIMOKUCHIKOUSPAN ICHIMOKUSENKOUSPANB KAMA KELTNERCHANNELMIDDLE KRI LOWESTVALUE LSMA LWMA Lag LinWgtAvg MACDSignal MCGINLEYMA MEANDEVIATION MMA MVWAP MaxValue MeanDev MinValue Momentum MovAvg PERCENTRANK PERIODICALGROWTHRATE PREVIOUSVALUE Pow RELATIVEVOLUMESTANDARDDEVIATION ROC ROCV RSI RUNNINGTOTAL RWIHIGH RWILOW SIGMA SIMPLELINEARREGRESSION SMA SMMA SQUEEZEPRO STANDARDDEVIATION STANDARDERROR STOCHASTIC STOCHASTICOSCILLATORK STOCHASTICRSI StdDev StdErr Sum TEMA TMA TRIPLEEMA UNSTABLE UlcerIndex VWMA Variance VolWgtAvg WILDERSMA WILLIAMSR WMA ZLEMA`
 
-`(x, x)` — две серии (операторы и биномиальные функции) (32):
-`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B Divide Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan Modulo Nand Nor NotEqual Subtract Xor`
-`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B Divide Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan Modulo Nand Nor NotEqual Subtract Xor`
+`(x, x)` — две серии (операторы, биномиальные функции и индикаторы с двумя входами) (44):
+`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B ACCUMULATIONDISTRIBUTION AROONOSCILLATOR DONCHIANCHANNELMIDDLE DX Divide DonchianMiddle Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan MINUSDM MedianPrice Modulo NVI Nand Nor NotEqual OBV ONBALANCEVOLUME PLUSDM PVI Subtract Xor`
 
-### Три аргумента — 23 формы
+### Три аргумента — 42 формы
 
 `(x, n, k)` — серия + период + вещественный множитель (3):
 `BollingerBandWidth BollingerLower BollingerUpper`
-`BollingerBandWidth BollingerLower BollingerUpper`
 
-`(x, n, n)` — серия + два периода (14):
-`ACCELERATIONDECELERATION AWESOMEOSCILLATOR DMA EDMA KAMA MACD MACDV PPO RAVI SGMA TRENDLINERESISTANCE TRENDLINESUPPORT TRUESTRENGTHINDEX VIDYA`
-`AWESOMEOSCILLATOR DMA EDMA KAMA MACD MACDV PPO RAVI SGMA TRENDLINERESISTANCE TRENDLINESUPPORT TRUESTRENGTHINDEX VIDYA`
+`(x, n, n)` — серия + два периода (16):
+`ACCELERATIONDECELERATION AWESOMEOSCILLATOR CHAIKINOSCILLATOR DMA EDMA KAMA MACD MACDV PPO PVO RAVI SGMA TRENDLINERESISTANCE TRENDLINESUPPORT TRUESTRENGTHINDEX VIDYA`
 
-`(x, x, n)` — две серии + период (6):
-`XYRegressionIntercept XYRegressionR XYRegressionRSquared XYRegressionSlope XYRegressionStdError XYRegressionXIntercept`
-`XYRegressionIntercept XYRegressionR XYRegressionRSquared XYRegressionSlope XYRegressionStdError XYRegressionXIntercept`
+`(x, x, k)` — две серии + вещественный множитель (2):
+`CHANDELIEREXITLONG CHANDELIEREXITSHORT`
 
-### Четыре аргумента — 1 форма
+`(x, x, n)` — две серии + период (18):
+`ADX CHAIKINMONEYFLOW ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANA ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX MFI MINUSDI PLUSDI TIMESEGMENTEDVOLUME VWAP XYRegressionIntercept XYRegressionR XYRegressionRSquared XYRegressionSlope XYRegressionStdError XYRegressionXIntercept`
+
+`(x, x, x)` — три серии (например High, Low и Close) (3):
+`CLOSELOCATIONVALUE TR TypicalPrice`
+
+### Четыре аргумента — 5 форм
 
 `(x, n, n, n)` — серия + три периода (1):
 `MACDSignal`
-`MACDSignal`
+
+`(x, x, n, n)` — две серии + два периода (2):
+`ICHIMOKUSENKOUSPANB MASSINDEX`
+
+`(x, x, x, n)` — три серии + период (1):
+`ATR`
+
+`(x, x, x, x)` — серия + серия + серия + серия (1):
+`III`
+
+### Пять аргументов — 1 форма
+
+`(x, x, x, n, n)` — три серии + два периода (1):
+`CHOP`
 
 Формы, которым нужен конкретный индикатор (другой аргумент — ошибка компиляции с именем нужного типа):
 

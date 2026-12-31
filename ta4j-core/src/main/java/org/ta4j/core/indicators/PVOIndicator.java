@@ -4,7 +4,9 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
+import org.ta4j.core.num.Num;
 
 /**
  * Percentage Volume Oscillator (PVO) indicator.
@@ -50,12 +52,34 @@ public class PVOIndicator extends PPOIndicator {
     }
 
     /**
+     * Constructor with any volume source, using the default PPO time frames.
+     *
+     * @param volumeIndicator the volume series
+     * @since 0.22.3
+     */
+    public PVOIndicator(Indicator<Num> volumeIndicator) {
+        super(volumeIndicator);
+    }
+
+    /**
      * @param series        the bar series {@link BarSeries}.
      * @param shortBarCount PPO short time frame.
      * @param longBarCount  PPO long time frame.
      */
     public PVOIndicator(BarSeries series, int shortBarCount, int longBarCount) {
         super(new VolumeIndicator(series), shortBarCount, longBarCount);
+    }
+
+    /**
+     * Constructor with any volume source.
+     *
+     * @param volumeIndicator the volume series
+     * @param shortBarCount   PPO short time frame.
+     * @param longBarCount    PPO long time frame.
+     * @since 0.22.3
+     */
+    public PVOIndicator(Indicator<Num> volumeIndicator, int shortBarCount, int longBarCount) {
+        super(volumeIndicator, shortBarCount, longBarCount);
     }
 
     /**

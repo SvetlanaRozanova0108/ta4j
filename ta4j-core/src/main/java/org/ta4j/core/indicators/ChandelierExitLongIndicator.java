@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.HighestValueIndicator;
 import org.ta4j.core.num.Num;
@@ -19,8 +20,8 @@ import static org.ta4j.core.num.NaN.NaN;
  */
 public class ChandelierExitLongIndicator extends CachedIndicator<Num> {
 
-    private final HighestValueIndicator high;
-    private final ATRIndicator atr;
+    private final Indicator<Num> high;
+    private final Indicator<Num> atr;
     private final Num k;
 
     /**
@@ -38,16 +39,31 @@ public class ChandelierExitLongIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Constructor.
+     * Constructor, using the high prices and the average true range of the bar
+     * series.
      *
      * @param series   the bar series
      * @param barCount the time frame (usually 22)
      * @param k        the K multiplier for ATR (usually 3.0)
      */
     public ChandelierExitLongIndicator(BarSeries series, int barCount, double k) {
-        super(series);
-        this.high = new HighestValueIndicator(new HighPriceIndicator(series), barCount);
-        this.atr = new ATRIndicator(series, barCount);
+        this(new HighestValueIndicator(new HighPriceIndicator(series), barCount), new ATRIndicator(series, barCount),
+                k);
+    }
+
+    /**
+     * Constructor with any highest high and average true range source, i.e. the
+     * same exit line calculated from another pair of series.
+     *
+     * @param high the highest high series
+     * @param atr  the average true range series
+     * @param k    the ATR multiplier
+     * @since 0.22.3
+     */
+    public ChandelierExitLongIndicator(Indicator<Num> high, Indicator<Num> atr, double k) {
+        super(high);
+        this.high = high;
+        this.atr = atr;
         this.k = getBarSeries().numFactory().numOf(k);
     }
 

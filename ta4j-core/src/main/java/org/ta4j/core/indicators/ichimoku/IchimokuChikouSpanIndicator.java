@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.ichimoku;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.num.NaN;
@@ -19,13 +20,13 @@ import org.ta4j.core.num.Num;
 public class IchimokuChikouSpanIndicator extends CachedIndicator<Num> {
 
     /** The close price. */
-    private final ClosePriceIndicator closePriceIndicator;
+    private final Indicator<Num> closePriceIndicator;
 
     /** The time delay. */
     private final int timeDelay;
 
     /**
-     * Constructor with {@code barCount} = 26.
+     * Constructor, using the close prices of the bar series.
      *
      * @param series the bar series
      */
@@ -34,14 +35,26 @@ public class IchimokuChikouSpanIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Constructor.
+     * Constructor, using the close prices of the bar series.
      *
      * @param series    the bar series
-     * @param timeDelay the time delay (usually 26)
+     * @param timeDelay the number of bars the close price is taken from
      */
     public IchimokuChikouSpanIndicator(BarSeries series, int timeDelay) {
-        super(series);
-        this.closePriceIndicator = new ClosePriceIndicator(series);
+        this(new ClosePriceIndicator(series), timeDelay);
+    }
+
+    /**
+     * Constructor with any close price source, i.e. the same lagging span
+     * calculated from another series.
+     *
+     * @param closePriceIndicator the close price series
+     * @param timeDelay           the number of bars the close price is taken from
+     * @since 0.22.3
+     */
+    public IchimokuChikouSpanIndicator(Indicator<Num> closePriceIndicator, int timeDelay) {
+        super(closePriceIndicator);
+        this.closePriceIndicator = closePriceIndicator;
         this.timeDelay = timeDelay;
     }
 

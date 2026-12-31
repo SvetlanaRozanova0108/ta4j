@@ -12,10 +12,16 @@ import java.util.function.DoubleUnaryOperator;
 
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.ATRIndicator;
 import org.ta4j.core.indicators.CMOIndicator;
 import org.ta4j.core.indicators.CachedIndicator;
+import org.ta4j.core.indicators.ChandelierExitLongIndicator;
+import org.ta4j.core.indicators.ChandelierExitShortIndicator;
+import org.ta4j.core.indicators.ChopIndicator;
 import org.ta4j.core.indicators.FisherIndicator;
+import org.ta4j.core.indicators.IntraDayMomentumIndexIndicator;
 import org.ta4j.core.indicators.MACDIndicator;
+import org.ta4j.core.indicators.MassIndexIndicator;
 import org.ta4j.core.indicators.PPOIndicator;
 import org.ta4j.core.indicators.RSIIndicator;
 import org.ta4j.core.indicators.ROCIndicator;
@@ -31,6 +37,13 @@ import org.ta4j.core.indicators.averages.TripleEMAIndicator;
 import org.ta4j.core.indicators.averages.VWMAIndicator;
 import org.ta4j.core.indicators.averages.WMAIndicator;
 import org.ta4j.core.indicators.averages.ZLEMAIndicator;
+import org.ta4j.core.indicators.adx.ADXIndicator;
+import org.ta4j.core.indicators.adx.DXIndicator;
+import org.ta4j.core.indicators.adx.MinusDIIndicator;
+import org.ta4j.core.indicators.adx.MinusDMIndicator;
+import org.ta4j.core.indicators.adx.PlusDIIndicator;
+import org.ta4j.core.indicators.adx.PlusDMIndicator;
+import org.ta4j.core.indicators.aroon.AroonOscillatorIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandWidthIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsLowerIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsMiddleIndicator;
@@ -40,6 +53,7 @@ import org.ta4j.core.indicators.donchian.DonchianChannelMiddleIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelUpperIndicator;
 import org.ta4j.core.indicators.helpers.AmountIndicator;
 import org.ta4j.core.indicators.helpers.AverageIndicator;
+import org.ta4j.core.indicators.helpers.CloseLocationValueIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.ConstantIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
@@ -50,8 +64,14 @@ import org.ta4j.core.indicators.helpers.MedianPriceIndicator;
 import org.ta4j.core.indicators.helpers.OpenPriceIndicator;
 import org.ta4j.core.indicators.helpers.PreviousValueIndicator;
 import org.ta4j.core.indicators.helpers.RunningTotalIndicator;
+import org.ta4j.core.indicators.helpers.TRIndicator;
 import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
+import org.ta4j.core.indicators.ichimoku.IchimokuKijunSenIndicator;
+import org.ta4j.core.indicators.ichimoku.IchimokuLineIndicator;
+import org.ta4j.core.indicators.ichimoku.IchimokuSenkouSpanAIndicator;
+import org.ta4j.core.indicators.ichimoku.IchimokuSenkouSpanBIndicator;
+import org.ta4j.core.indicators.ichimoku.IchimokuTenkanSenIndicator;
 import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
 import org.ta4j.core.indicators.numeric.UnaryOperationIndicator;
 import org.ta4j.core.indicators.statistics.MeanDeviationIndicator;
@@ -59,8 +79,15 @@ import org.ta4j.core.indicators.statistics.StandardDeviationIndicator;
 import org.ta4j.core.indicators.statistics.StandardErrorIndicator;
 import org.ta4j.core.indicators.statistics.VarianceIndicator;
 import org.ta4j.core.indicators.supertrend.SuperTrendIndicator;
+import org.ta4j.core.indicators.volume.AccumulationDistributionIndicator;
+import org.ta4j.core.indicators.volume.ChaikinMoneyFlowIndicator;
+import org.ta4j.core.indicators.volume.IIIIndicator;
 import org.ta4j.core.indicators.volume.MoneyFlowIndexIndicator;
+import org.ta4j.core.indicators.volume.NVIIndicator;
 import org.ta4j.core.indicators.volume.OnBalanceVolumeIndicator;
+import org.ta4j.core.indicators.volume.PVIIndicator;
+import org.ta4j.core.indicators.volume.TimeSegmentedVolumeIndicator;
+import org.ta4j.core.indicators.volume.VWAPIndicator;
 import org.ta4j.core.num.NaN;
 import org.ta4j.core.num.Num;
 
@@ -121,6 +148,9 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
         // overwrites existing names) can only add new ones - runs once at startup
         BuiltinFunctions.register(REGISTRY);
         REGISTRY.autoRegister("org.ta4j.core.indicators");
+        // forms that need more than one input series cannot be derived from a
+        // constructor by the scanner, so they extend the scanned names afterwards
+        BuiltinFunctions.registerExplicitInputForms(REGISTRY);
     }
 
     private final String expression;
@@ -777,6 +807,90 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                 org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType type) {
             return new org.ta4j.core.indicators.statistics.XYRegressionIndicator(indicator(args, 0), indicator(args, 1),
                     period(args, 2), type);
+        }
+
+        /**
+         * Registers the forms that take more than one input series. They are registered
+         * after {@link FunctionRegistry#autoRegister(String...)} because most of them
+         * extend the names the scan derived from the indicator classes.
+         *
+         * @param functions the registry to add the forms to
+         */
+        static void registerExplicitInputForms(FunctionRegistry functions) {
+
+            // --- price structure ---------------------------------------------
+            reg(functions, "TR", "x,x,x",
+                    (args, s) -> new TRIndicator(indicator(args, 0), indicator(args, 1), indicator(args, 2)));
+            reg(functions, "ATR", "x,x,x,n", (args, s) -> new ATRIndicator(indicator(args, 0), indicator(args, 1),
+                    indicator(args, 2), period(args, 3)));
+            reg(functions, "MedianPrice", "x,x",
+                    (args, s) -> new MedianPriceIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "TypicalPrice", "x,x,x",
+                    (args, s) -> new TypicalPriceIndicator(indicator(args, 0), indicator(args, 1), indicator(args, 2)));
+            reg(functions, "CloseLocationValue", "x,x,x", (args,
+                    s) -> new CloseLocationValueIndicator(indicator(args, 0), indicator(args, 1), indicator(args, 2)));
+            reg(functions, "PlusDM", "x,x", (args, s) -> new PlusDMIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "MinusDM", "x,x", (args, s) -> new MinusDMIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "PlusDI", "x,x,n",
+                    (args, s) -> new PlusDIIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "MinusDI", "x,x,n",
+                    (args, s) -> new MinusDIIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "DX", "x,x", (args, s) -> new DXIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "ADX", "x,x,n",
+                    (args, s) -> new ADXIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "AroonOscillator", "x,x",
+                    (args, s) -> new AroonOscillatorIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "DonchianUpper", "x,n",
+                    (args, s) -> new DonchianChannelUpperIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "DonchianLower", "x,n",
+                    (args, s) -> new DonchianChannelLowerIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "DonchianMiddle", "x,x",
+                    (args, s) -> new DonchianChannelMiddleIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "DonchianChannelMiddle", "x,x",
+                    (args, s) -> new DonchianChannelMiddleIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "ChandelierExitLong", "x,x,k",
+                    (args, s) -> new ChandelierExitLongIndicator(indicator(args, 0), indicator(args, 1),
+                            args.get(2).number().doubleValue()));
+            reg(functions, "ChandelierExitShort", "x,x,k",
+                    (args, s) -> new ChandelierExitShortIndicator(indicator(args, 0), indicator(args, 1),
+                            args.get(2).number().doubleValue()));
+            reg(functions, "Chop", "x,x,x,n,n", (args, s) -> new ChopIndicator(indicator(args, 0), indicator(args, 1),
+                    indicator(args, 2), period(args, 3), period(args, 4)));
+            reg(functions, "MassIndex", "x,x,n,n", (args, s) -> new MassIndexIndicator(indicator(args, 0),
+                    indicator(args, 1), period(args, 2), period(args, 3)));
+            reg(functions, "IntraDayMomentumIndex", "x,x,n", (args,
+                    s) -> new IntraDayMomentumIndexIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "IchimokuLine", "x,x,n",
+                    (args, s) -> new IchimokuLineIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "IchimokuTenkanSen", "x,x,n", (args, s) -> new IchimokuTenkanSenIndicator(indicator(args, 0),
+                    indicator(args, 1), period(args, 2)));
+            reg(functions, "IchimokuKijunSen", "x,x,n", (args, s) -> new IchimokuKijunSenIndicator(indicator(args, 0),
+                    indicator(args, 1), period(args, 2)));
+            reg(functions, "IchimokuSenkouSpanA", "x,x,n", (args,
+                    s) -> new IchimokuSenkouSpanAIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "IchimokuSenkouSpanB", "x,x,n,n",
+                    (args, s) -> new IchimokuSenkouSpanBIndicator(indicator(args, 0), indicator(args, 1),
+                            period(args, 2), period(args, 3)));
+
+            // --- volume -------------------------------------------------------
+            reg(functions, "OBV", "x,x",
+                    (args, s) -> new OnBalanceVolumeIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "OnBalanceVolume", "x,x",
+                    (args, s) -> new OnBalanceVolumeIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "NVI", "x,x", (args, s) -> new NVIIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "PVI", "x,x", (args, s) -> new PVIIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "VWAP", "x,x,n",
+                    (args, s) -> new VWAPIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "MFI", "x,x,n",
+                    (args, s) -> new MoneyFlowIndexIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "TimeSegmentedVolume", "x,x,n", (args,
+                    s) -> new TimeSegmentedVolumeIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "AccumulationDistribution", "x,x",
+                    (args, s) -> new AccumulationDistributionIndicator(indicator(args, 0), indicator(args, 1)));
+            reg(functions, "ChaikinMoneyFlow", "x,x,n", (args, s) -> new ChaikinMoneyFlowIndicator(indicator(args, 0),
+                    indicator(args, 1), period(args, 2)));
+            reg(functions, "III", "x,x,x,x", (args, s) -> new IIIIndicator(indicator(args, 0), indicator(args, 1),
+                    indicator(args, 2), indicator(args, 3)));
         }
 
         /** Registers a fixed-arity form of a function, e.g. {@code "x,n"}. */

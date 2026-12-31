@@ -10,6 +10,12 @@
 - Keep the overload narrow enough for the DSL auto-scan: one `Indicator<Num>` parameter and at most two `int` periods.
   Multi-input constructors (e.g. `WilliamsRIndicator(high, low, close, n)`) stay outside the scan and need a manual
   wrapper in `ExpressionIndicator.BuiltinFunctions`.
+- Multi-input constructors list the arguments in the order **input series (H, L, C, V / price, volume) → periods →
+  real multiplier** (e.g. `ChopIndicator(trueRange, highestHigh, lowestLow, ciTimeFrame, scaleTo)`). The order is the
+  documented contract and takes precedence over positional compatibility with descriptors written by hand.
+- Such an indicator keeps every input series as a field (in constructor order) and marks everything derived from them
+  (`HighestValueIndicator`, EMA stacks, arithmetic helpers) as `transient`, so a JSON round trip restores the real
+  inputs instead of rebuilding them from the bar series.
 - In explicit-input constructors derive the unstable count from the input (`sum`/`max`, see below) and read the input only
   at `index`; bar-series windows (high/low extremes, `ATRIndicator`, etc.) keep reading the series.
 

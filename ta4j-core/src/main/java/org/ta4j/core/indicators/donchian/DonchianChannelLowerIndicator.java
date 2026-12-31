@@ -4,9 +4,10 @@
 package org.ta4j.core.indicators.donchian;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
-import org.ta4j.core.indicators.helpers.LowPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowestValueIndicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
 import org.ta4j.core.num.Num;
 
 /***
@@ -15,20 +16,32 @@ import org.ta4j.core.num.Num;
 public class DonchianChannelLowerIndicator extends CachedIndicator<Num> {
 
     private final int barCount;
-    private final LowPriceIndicator lowPrice;
-    private final LowestValueIndicator lowestPrice;
+    private final Indicator<Num> lowPrice;
+    private final transient LowestValueIndicator lowestPrice;
 
     /**
-     * Constructor.
+     * Constructor, using the low prices of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public DonchianChannelLowerIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new LowPriceIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any low price source, i.e. the same lowest value calculated
+     * from another series.
+     *
+     * @param lowPrice the low price series
+     * @param barCount the time frame
+     * @since 0.22.3
+     */
+    public DonchianChannelLowerIndicator(Indicator<Num> lowPrice, int barCount) {
+        super(lowPrice);
         this.barCount = barCount;
-        this.lowPrice = new LowPriceIndicator(series);
-        this.lowestPrice = new LowestValueIndicator(this.lowPrice, barCount);
+        this.lowPrice = lowPrice;
+        this.lowestPrice = new LowestValueIndicator(lowPrice, barCount);
     }
 
     @Override
