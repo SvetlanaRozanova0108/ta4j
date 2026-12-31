@@ -1,0 +1,365 @@
+# Инвентаризация функций `ExpressionIndicator`: явный входной ряд и план покрытия индикаторов
+
+Документ в статусе «предложение» (PRD/инвентаризация). Источник данных — фактический реестр движка
+(`ExpressionIndicator.getFunctionNames()` = **268 функций**) и рефлексия по скомпилированным классам
+`org.ta4j.core.indicators.**` (все публичные конструкторы). Методика воспроизведения — приложение A.
+
+Дата инвентаризации: 2026-12-31, ветка `expression-indicator`.
+
+---
+
+## 1. Сводка
+
+| Категория | Количество | Комментарий |
+|---|---|---|
+| Всего функций в реестре | 268 | |
+| Ряд/вход указан явно (`x` первым аргументом) | 155 | `SMA(x, n)`, `RSI(x, n)`, `StdDev(x, n)`, `Lag(x)`, операторы и т.п. |
+| Атомы данных и календаря (ряд — это и есть точка входа) | 53 | см. раздел 2.6 — менять не нужно |
+| **Индикаторы с неявным рядом (ряд подставляется извне)** | **60** (работы требуют 59) | см. раздел 2 — это предмет работ |
+
+Важное ограничение текущей модели: `ExpressionIndicator` строится ровно на одном `BarSeries`, и любой
+под-индикатор (`x`) привязан к той же серии. Поэтому «указать временной ряд» внутри выражения сегодня
+означает **явно указать входную последовательность** (`ATR(TR, 14)` вместо `ATR(14)`), а не выбрать другую
+серию. Явная работа с несколькими сериями/таймфреймами — отдельная задача (раздел 5.6).
+
+---
+
+## 2. Функции, у которых входной ряд не является параметром
+
+Всего таких имён в реестре — **60**; из них **59 требуют работы** (для `Fisher` перекрывающий built-in
+`Fisher(x, n)` уже принимает вход явно). Разбивка: A1 = 8, A2 = 5, A3 = 5, A4 = 36, A5 = 5 (+ built-in-форма
+`SuperTrend(n, k)` для функции из A4) + `Fisher`.
+
+### 2.1 Группа A1 — входной ряд уже поддержан на уровне Java, не хватает только регистрации (8)
+
+Движок выбирает *самый простой* поддерживаемый конструктор, поэтому Indicator-форма скрыта. Лечится
+изменением режима авто-регистрации (см. 5.1–5.3), без нового кода в индикаторах.
+
+| Сейчас | Целевая форма | Готовый конструктор в Java |
+|---|---|---|
+| `AwesomeOscillator()` | `AwesomeOscillator(x)`, `AwesomeOscillator(x, fast, slow)` | `AwesomeOscillatorIndicator(Indicator<Num>)`, `(Indicator<Num>, int, int)` |
+| `DPO(n)` | `DPO(x, n)` | `DPOIndicator(Indicator<Num>, int)` |
+| `KeltnerChannelMiddle(n)` | `KeltnerChannelMiddle(x, n)` | `KeltnerChannelMiddleIndicator(Indicator<Num>, int)` |
+| `KRI(n)` | `KRI(x, n)` | `KRIIndicator(Indicator<Num>, int)` |
+| `RecentFractalSwingHigh()` | `RecentFractalSwingHigh(x, n, left, right)` | `RecentFractalSwingHighIndicator(Indicator<Num>, int, int, int)` |
+| `RecentFractalSwingLow()` | `RecentFractalSwingLow(x, n, left, right)` | `RecentFractalSwingLowIndicator(Indicator<Num>, int, int, int)` |
+| `TrendLineSupport()` | `TrendLineSupport(x, n, m, k)` | `TrendLineSupportIndicator(Indicator<Num>, int, int, int)` |
+| `TrendLineResistance()` | `TrendLineResistance(x, n, m, k)` | `TrendLineResistanceIndicator(Indicator<Num>, int, int, int)` |
+
+`Fisher` в этот список не входит: built-in `Fisher(x, n)` уже перекрывает класс и вход там явный.
+
+### 2.2 Группа A2 — готовый конструктор есть, но с узким (типизированным) входом (5)
+
+| Сейчас | Целевая форма | Что есть в Java | Препятствие |
+|---|---|---|---|
+| `ATR(n)` | `ATR(x, n)` | `ATRIndicator(TRIndicator, int)` | первый аргумент — `TRIndicator`, а не `Indicator<Num>`; нужно либо ослабить тип, либо обёртка `ATR(TR, 14)` |
+| `WilliamsR(n)` | `WilliamsR(x, n)` | `WilliamsRIndicator(ClosePriceIndicator, int, HighPriceIndicator, LowPriceIndicator)` | 4 аргумента, из них 3 индикатора; автоскан поддерживает один индикатор-аргумент |
+| `StochasticOscillatorK(n)` | `StochasticOscillatorK(x, n)` | `(Indicator<Num>, int, Indicator<Num>, Indicator<Num>)` | 2 индикатор-аргумента; для канона `(x, n)` нужен новый convenience-конструктор |
+| `RecentZigZagSwingHigh()` | `RecentZigZagSwingHigh(x, state)` | `(ZigZagStateIndicator, Indicator<Num>)` | `ZigZagState` — не `Num`, в реестр не регистрируется (блок группы B5) |
+| `RecentZigZagSwingLow()` | `RecentZigZagSwingLow(x, state)` | `(ZigZagStateIndicator, Indicator<Num>)` | то же |
+
+### 2.3 Группа A3 — единый `x` семантически осмысленен, но конструктора нет (5)
+
+Нужен новый конструктор `(Indicator<Num>, ...)` по соглашению `indicators/AGENTS.md`
+(«Provide a `BarSeries` convenience constructor and overloads that accept the underlying price indicator»).
+
+| Сейчас | Целевая форма | Существующие конструкторы |
+|---|---|---|
+| `CCI(n)` | `CCI(x, n)` — классический CCI от типичной цены или любой серии | `CCIIndicator(BarSeries, int)` |
+| `AccelerationDeceleration()` | `AccelerationDeceleration(x)`, `(x, fast, slow)` | `(BarSeries)`, `(BarSeries, int, int)` |
+| `RWIHigh(n)` | `RWIHigh(x, n)` | `RWIHighIndicator(BarSeries, int)` |
+| `RWILow(n)` | `RWILow(x, n)` | `RWILowIndicator(BarSeries, int)` |
+| `SqueezePro(n)` | `SqueezePro(x, n)` | `(BarSeries, int)`, `(BarSeries, int, double, double, double, double)` |
+
+### 2.4 Группа A4 — ряд неявный, но единый `x` недостаточен: нужно несколько входов (36)
+
+Для этих функций «один входной ряд» — псевдо-параметр: им нужны разные последовательности
+(High/Low, Close/Volume, +DM/−DM). Правильная целевая форма — несколько явных входов; делается
+ручными обёртками в `BuiltinFunctions` (ручной `reg` допускает любое число аргументов-индикаторов —
+пример: `XYRegressionR(x, y, n)`), без изменения движка.
+
+Объёмные/денежные (12): `OnBalanceVolume`/`OBV`, `AccumulationDistribution`, `ChaikinMoneyFlow`,
+`ChaikinOscillator`, `MoneyFlowIndex`/`MFI`, `NVI`, `PVI`, `PVO`, `ROCV`,
+`RelativeVolumeStandardDeviation`, `TimeSegmentedVolume`, `VWAP`, плюс `III`.
+Целевые формы: `OBV(x, volume)`, `MFI(high, low, close, volume, n)`, `VWAP(price, volume, n)`,
+`ChaikinMoneyFlow(high, low, close, volume, n)` и т.п.
+
+Каналы/тренды/OHLC-структурные (23): `ADX`, `DX`, `PlusDI`, `MinusDI`, `AroonOscillator`,
+`DonchianChannelUpper/Lower/Middle`, `ChandelierExitLong/Short`, `Chop`, `MassIndex`,
+`IntraDayMomentumIndex`, `ParabolicSar`, `SuperTrend`, `SuperTrendUpperBand`, `SuperTrendLowerBand`,
+`IchimokuTenkanSen`, `IchimokuKijunSen`, `IchimokuSenkouSpanA`, `IchimokuSenkouSpanB`,
+`IchimokuChikouSpan`, `IchimokuLine`.
+Целевые формы: `ADX(plusDM, minusDM, n[, smooth])`, `DonchianUpper(x, n)` (≡ `MaxValue(x, n)` — можно
+реализовать прямо в реестре без нового Java-кода), `IchimokuTenkanSen(high, low, n)`,
+`SuperTrend(high, low, n, k)`, `ParabolicSar(high, low)`, `Chop(high, low, n[, scaleTo])`.
+
+### 2.5 Группа A5 — built-in-функции с неявной серией (6 имён)
+
+Заложены в `ExpressionIndicator.BuiltinFunctions`, всегда берут `BarSeries` выражения. В статистику как
+отдельные имена здесь считаются `DonchianUpper/Lower/Middle`, `MFI`, `OBV` (5 шт.); `SuperTrend` уже учтён
+в A4 как `SUPERTREND`, здесь он упомянут как built-in-форма:
+
+| Функция | Сейчас | Целевая форма |
+|---|---|---|
+| `DonchianUpper` / `DonchianLower` / `DonchianMiddle` | `(n)` | `(x, n)` |
+| `MFI` | `(n)` | `(high, low, close, volume, n)` |
+| `SuperTrend` | `()` / `(n, k)` | `(high, low, n, k)` |
+| `OBV` | `()` | `(x, volume)` |
+
+### 2.6 Где отсутствующий `x` — это норма (менять не нужно)
+
+* Атомы OHLCV и производные от свечи (21): `Close ClosePrice Open OpenPrice High HighPrice Low LowPrice
+  Volume Amount TypicalPrice MedianPrice TR RealBody UpperShadow LowerShadow CloseLocationValue
+  ClosePriceDifference ClosePriceRatio PlusDM MinusDM`. Это и есть корни дерева выражений: именно они
+  «указывают ряд»; `x`-параметр им взять неоткуда.
+* Календарь/внутридневные накопительные (32): `DayOfWeek DayOfMonth MonthOfYear HourOfDay MinuteOfHour
+  TimeOfDay DaysUntilThirdFriday DayOpen DayHigh DayLow DayClose DayVolume DayRange` + флаги
+  дней недели и месяцев. Вход — метка времени свечи, а не ценовая последовательность.
+* `DistanceFromMA(ma)` и `SwingPointMarker(swing)` — формально конструктор `(BarSeries, Indicator)`,
+  но вход там уже явный (готовая скользящая / свинг-индикатор), `BarSeries` нужен только для `NumFactory`.
+
+---
+
+## 3. Дополнительно: «спрятанные» арности уже подключённых функций (29)
+
+Отдельный, более дешёвый класс проблемы: ряд функций зарегистрирован, но с *меньшими* возможностями, чем
+разрешает Java-класс (пункт «выбирается самый простой конструктор»). Чинится тем же изменением автоскана,
+новый код индикаторов не нужен.
+
+| Функция | Доступно сейчас | Есть в Java, но недоступно из выражения |
+|---|---|---|
+| `AccelerationDeceleration` | `(BarSeries)` | `(BarSeries, int, int)` |
+| `ADX` | `(BarSeries, int)` | `(BarSeries, int, int)` — нет сглаживания ADX |
+| `AroonUp` / `AroonDown` | `(Indicator, int)` | `(BarSeries, int)` (второстепенно) |
+| `ATR` | `(BarSeries, int)` | `(TRIndicator, int)` |
+| `AwesomeOscillator` | `(BarSeries)` | `(Indicator)`, `(Indicator, int, int)` |
+| `ChaikinOscillator` | `(BarSeries)` | `(BarSeries, int, int)` |
+| `DPO` | `(BarSeries, int)` | `(Indicator, int)` |
+| `Fisher` | built-in `(x, n)` | `(Indicator, int)` совпадает; прочие overloads — см. класс |
+| `IchimokuTenkanSen` / `KijunSen` / `ChikouSpan` | `()` | `(BarSeries, int)` — период нельзя задать |
+| `IchimokuSenkouSpanA` | `()` | `(BarSeries, int, int)` |
+| `IchimokuSenkouSpanB` | `()` | `(BarSeries, int)`, `(BarSeries, int, int)` |
+| `KeltnerChannelMiddle` | `(BarSeries, int)` | `(Indicator, int)` |
+| `KRI` | `(BarSeries, int)` | `(Indicator, int)` |
+| `MACD` | built-in `(x)`, `(x, s, l)` | `(Indicator, int, int)` совпадает |
+| `MACDV` | `(x)` | `(x, int, int)`, `(BarSeries, int, int)` |
+| `PPO` | built-in `(x)`, `(x, s, l)` | `(Indicator, int, int)` совпадает |
+| `PreviousValue` | built-in `Lag(x[, n])` | — |
+| `PVO` | `()` | `(BarSeries, int)`, `(BarSeries, int, int)` |
+| `RecentFractalSwingHigh` / `Low` | `()` | `(BarSeries, int)` |
+| `StochasticOscillatorD` | `(StochasticOscillatorKIndicator)` | `(Indicator<Num>)` |
+| `StochasticRSI` | `(RSIIndicator, int)` | `(Indicator<Num>, int)` |
+| `TrendLineSupport` / `Resistance` | `()` | `(BarSeries, int)`, `(BarSeries, int, int)` |
+| `TrueStrengthIndex` | `(x)` | `(x, fast, slow)` |
+| `VolumeIndicator` | `(BarSeries)` | `(BarSeries, int)` (второстепенно) |
+
+Итого: как минимум 20 функций можно «докачать» параметрами без нового кода индикаторов.
+
+---
+
+## 4. Индикаторы, которых нет в интерпретаторе, и план добавления
+
+Классы-индикаторы `Indicator<Num>` с нестандартными конструкторами и индикаторы не-`Num` автоскан
+регистрировать не может. Всего: **27** классов с неподдерживаемым конструктором и **45** индикаторов с
+не-`Num` типом значения (36 `Boolean`, 9 прочих).
+
+### B1 — статистика двух рядов (3), добавляется вручную, без изменения движка
+
+`CorrelationCoefficientIndicator`, `CovarianceIndicator`, `PearsonCorrelationIndicator`
+— все `(Indicator<Num>, Indicator<Num>, int)`.
+План: `reg("Correlation", 3, 3, ...)`, `reg("Covariance", 3, 3, ...)`, `reg("PearsonCorrelation", 3, 3, ...)`
+по образцу существующих `XYRegression*(x, y, n)`. Арность: `(x, y, n)` — входной ряд первым.
+
+### B2 — нужны вещественные параметры `double`/`Num` (6), движок уже поддерживает (`args.get(i).number()`)
+
+| Класс | Целевая функция |
+|---|---|
+| `PercentBIndicator(Indicator, int, double)` | `BollingerPercentB(x, n[, k])` — закрывает дыру «%B» в руководстве |
+| `JMAIndicator(Indicator, int, double, double)` | `JMA(x, n[, alpha, beta])` |
+| `NetMomentumIndicator(Indicator, int, Number[, Number])` | `NetMomentum(x, n, pivot[, pivot2])` |
+| `KiJunV2Indicator(Indicator, Indicator, int)` | `KiJunV2(x, y, n)` |
+| `KeltnerChannelUpperIndicator(middle, mult, int)` | `KeltnerUpper(x, n, mult)` (composable из `KeltnerChannelMiddle`) |
+| `KeltnerChannelLowerIndicator(middle, mult, int)` | `KeltnerLower(x, n, mult)` |
+
+### B3 — Boolean-индикаторы: нужен мост `Bool → Num` (28 реализуемых)
+
+Проблема: значение типа `Boolean` не проходит проверку `indicatorTypeArgument(c) == Num.class`.
+План: обёртка `BoolAsNumberIndicator` (`true → 1`, `false → 0`, `NaN` при прогреве) + регистрация паттернов
+арностью 0/1/2 (пороги — числами).
+
+* Свечные паттерны (21): `Doji(n, pct)`, `Hammer`, `InvertedHammer`, `HangingMan`, `ShootingStar`,
+  `BullishEngulfing`, `BearishEngulfing`, `BullishHarami`, `BearishHarami`, `BullishKicker`,
+  `BearishKicker`, `BullishMarubozu`, `BearishMarubozu`, `MorningStar`, `EveningStar`, `Piercing`,
+  `DarkCloud`, `ThreeWhiteSoldiers`, `ThreeBlackCrows`, `ThreeInsideUp`, `ThreeInsideDown`.
+* Тренд/шаг цены (5): `UpTrend([n[, pct]])`, `DownTrend([n[, pct]])`, `RenkoUp(step[, n])`,
+  `RenkoDown(step[, n])`, `RenkoX(step[, n])`.
+* Пересечения (2) — самое ценное для сигналов, закрывает костыль с `Lag` из руководства:
+  `CrossesAbove(x, y)` (`CrossIndicator`), `Converges(x, y, n)` / `Diverges(...)`
+  (`ConvergenceDivergenceIndicator`, требует enum-параметр → B4).
+
+Не входят: `BooleanLogic/BooleanNot/BooleanTransform` (логика уже есть как операторы),
+`FixedBooleanIndicator` (внешние данные), `ZigZagPivotHigh/Low`, `ElliottInvalidation` (зависят от B5).
+
+### B4 — параметр-перечисление (enum): нужно расширение языка (5) — вне текущего цикла
+
+`PivotPointIndicator(BarSeries, TimeLevel)`, `DeMarkPivotPointIndicator(BarSeries, TimeLevel)`,
+`DeMarkReversalIndicator(DeMarkPivotPointIndicator, DeMarkPivotLevel)`,
+`StandardReversalIndicator(PivotPointIndicator, PivotLevel)`,
+`FibonacciReversalIndicator(PivotPointIndicator, double, FibReversalTyp)`.
+
+Без строковых/keyword-литералов в языке выражений они не выражаются. См. 5.4.
+
+### B5 — структурированные (не-числовые) результаты: отложить (10)
+
+`ZigZagStateIndicator`, `ElliottSwingIndicator`, `ElliottChannelIndicator`, `ElliottRatioIndicator`,
+`ElliottPhaseIndicator`, `ElliottScenarioIndicator`, `ElliottTrendBiasIndicator`,
+`ElliottWaveCountIndicator(Integer)`, `ElliottConfluenceIndicator`, `ElliottInvalidationIndicator`.
+Причина: цепочка «промежуточное значение не-`Num`». Требует дизайн-решения (типизированные подвыражения) —
+фаза P7.
+
+Отдельная находка: в реестре уже есть две функции-сироты — `ElliottProjection` и `ElliottInvalidationLevel`.
+Они зарегистрированы (арность 1), но их единственный аргумент обязан быть `ElliottScenarioIndicator`,
+который не-`Num` и в реестр не попадает. Вызвать их из выражения невозможно ни при каких аргументах:
+`... incompatible arguments (argument type mismatch)`. Либо убрать их из реестра, либо открывать B5.
+
+### B6 — отдельные дешёвые победы и явные «не делаем»
+
+*Дёшево:* `DateTimeIndicator` → `Timestamp()` (epoch-секунды как `Num`), удобно для фильтров по времени;
+`TradeCountIndicator` — только вместе с `TradingRecord`, в выражениях не используется → не делаем.
+*Избыточно (уже покрыто операторами и varargs-функциями):* `AverageIndicator`/`SumIndicator` (varargs `Avg`/`Add`),
+`BinaryOperationIndicator`/`UnaryOperationIndicator`/`NumericIndicator` (арифметика и унарные функции),
+`CombineIndicator`, `ConstantIndicator`/`FixedIndicator`/`FixedNumIndicator`/`NumIndicator`
+(инъекция внешних данных, не выражения), `ExpressionIndicator` (self-nesting — при желании добавить
+`Eval("...")` позже).
+
+### Алиасы (не новые индикаторы, а публичные имена для существующих композиций)
+
+`MACDHist(x[, s, l, sig])` = `Subtract(MACD(x[, s, l]), MACDSignal(x, sig[, s, l]))` — сейчас самой
+популярной величины MACD-гистограммы в реестре нет;
+`BollingerMiddle(x, n)`; `StochK(n)`, `StochD(K)` (уже есть как `StochasticOscillatorK/D`);
+`Chandelier(x, n, k)` — пары long/short.
+
+---
+
+## 5. Что нужно изменить в движке (архитектурные предусловия)
+
+1. **Перегрузка по арности внутри одного имени.** Сейчас `FunctionRegistry.Entry` хранит один
+   диапазон `[minArgs, maxArgs]`, а `register` бросает исключение на повторное имя. Без этого нельзя
+   одновременно иметь `ATR(14)` и `ATR(TR, 14)`. Вариант A (предпочтительный): ключ `(name, arity)` /
+   список вариантов; вариант B: одна функция с разбором `args.get(0).isNumber() / isIndicator()`
+   (диспетчер по типу аргумента) — дешевле, но хуже в сообщениях об ошибках.
+2. **Канон «вход первым».** Правило регистрации: если у класса есть `(Indicator<Num>, ...)` —
+   регистрируется он; `(BarSeries, ...)` — только как дополнительный вариант «без входа».
+3. **Регистрировать все поддерживаемые формы, а не одну.** Снимает ограничение «самый простой
+   конструктор» и открывает 29 арностей из раздела 3.
+4. **Расширение набора видов аргументов.** Уже есть: константа (`number()`, `positiveInt()`), под-индикатор.
+   Нужно добавить: (a) имя поля серии/атом на позиции аргумента — уже работает; (b) keyword/enum
+   (`PivotPoint(Classic, Daily)`) — новый токен + `ExpressionArgument.keyword()`; (c) `Num`-аргументы
+   (уже доступны через `number()`); (d) Bool→Num (B3).
+5. **Несколько индикатор-аргументов в автоскане — не делаем.** `supportedSignature` оставляет лимит
+   «один `Indicator`»; многовходовые формы (`WilliamsR`, `StochasticOscillatorK`, `ADX`, вся группа A4/A5)
+   заводятся ручными `reg(...)` с явным порядком аргументов (решение 2).
+6. **Явные серии / мультитаймфрейм — вне текущего цикла** (решение 4). Если понадобится строить индикатор
+   по *другой* серии, текущего языка недостаточно: нужен реестр именованных серий
+   (`registerSeries("D1", series)`) и атомы вида `Close(Series("D1"))`. Это ломает допущение
+   «одна серия на индикатор» во всём дереве и требует отдельного проекта.
+7. **Наблюдаемость реестра.** Добавить `ExpressionIndicator.getFunctionSignatures()` — машинный список
+   `имя → [(арность, роли аргументов)]`. Сегодня `EXPRESSION_GUIDE.md` ведётся вручную, и именно из-за
+   этого разошлись арности (раздел 3). Нужен тест-страж: руководство ≡ вывод `getFunctionSignatures()`.
+
+### Цена ошибки и риски
+
+* Все изменения арностей — **только добавлением** вариантов; старые выражения (`ATR(14)`,
+  `SuperTrend()`, `DonchianUpper(20)`) обязаны остаться валидными, иначе это breaking change в 0.22.x.
+* Смена входа меняет `getCountOfUnstableBars()` и распространение `NaN` (см. `indicators/AGENTS.md`) —
+  каждый новый `(x, n)`-конструктор требует теста на прогрев и look-ahead.
+* Ручные обёртки не должны создавать скрытых дубликатов имён: `DonchianUpper`/`DonchianChannelUpper`
+  уже существуют как две функции с одной семантикой — при расширении их надо свести к одному телу.
+
+---
+
+## 6. План работ по фазам
+
+| Фаза | Содержание | Объём | Результат |
+|---|---|---|---|
+| **P0** | `getFunctionSignatures()` + тест-страж «руководство ≡ реестр» + фиксация текущего среза (этот документ в `docs/archive/` после реализации) | 0.5 дня | реестр перестаёт расходиться с документацией |
+| **P1** | Движок: перегрузка по арности (5.1), приоритет `Indicator`-конструктора (5.2), регистрация всех форм (5.3) | 1–1.5 дня | A1 (8 функций) + 29 скрытых арностей становятся доступны; тесты на совместимость старых выражений |
+| **P2** | Новые `(Indicator<Num>, ...)`-конструкторы: `CCI`, `AccelerationDeceleration`, `RWIHigh`, `RWILow`, `SqueezePro`, `StochasticOscillatorK`, ослабление типа в `ATR` | 1–2 дня | A2 (кроме zigzag) + A3 (5 функций) |
+| **P3** | Ручные обёртки multi-input: A4 (36) + A5 (6) — объёмные, каналы, Ichimoku, SuperTrend, Donchian | 2–3 дня | ни один «честно-серийный» индикатор не остаётся без явных входов |
+| **P4** | B1 (3) + B2 (6) — ручные `reg`, без изменений движка | 0.5–1 дня | статистика двух рядов, Bollinger %B, JMA, NetMomentum, KiJunV2, Keltner upper/lower |
+| **P5** | Bool→Num мост + 28 Boolean-индикаторов (B3), включая `CrossesAbove/CrossesBelow` | 1–2 дня | свечные паттерны и пересечения доступны из выражений |
+| **P6** | Keyword/enum-аргументы (5.4) → pivot points и reversal (B4, 5 функций) | отложено | вне цикла (решение 4) |
+| **P7** | Типизированные промежуточные значения (5.5): Elliott/ZigZag (10) | отложено | вне цикла (решение 4) |
+
+Порядок P1 → P4 оправдан: они не требуют правок индикаторов и дают максимум покрытия.
+
+### Чеклист готовности (для исполнителя)
+
+* [ ] P0.1 `ExpressionIndicator.getFunctionSignatures()` — публичный API, формат `имя → [{arity, roles}]`.
+* [ ] P0.2 Тест-страж: строки раздела 8 `EXPRESSION_GUIDE.md` ≡ вывод `getFunctionSignatures()`.
+* [ ] P1.1 `FunctionRegistry`: карта `name → список вариантов [arity-range, функция]`; `register` не бросает
+      на перекрывающееся имя, а добавляет вариант; сообщение об ошибке арности перечисляет все формы.
+* [ ] P1.2 Автоскан: регистрация всех поддерживаемых конструкторов вместо самого простого; при коллизии
+      арностей приоритет у `Indicator`-формы (канон «вход первым»).
+* [ ] P1.3 Тесты совместимости: прогон всех выражений из `EXPRESSION_GUIDE.md` и `ExpressionIndicatorTest`
+      до/после — результат не меняется.
+* [ ] P2 Новые конструкторы `(Indicator<Num>, ...)` + тесты прогрева/`NaN`/look-ahead по
+      `indicators/AGENTS.md`; ослабить тип входа в `ATRIndicator`.
+* [ ] P3 Ручные обёртки A4/A5 (порядок аргументов: ценовые входы → периоды → множители); `DonchianUpper`
+      реализовать через `MaxValue(x, n)`, чтобы не дублировать `DonchianChannelUpper`.
+* [ ] P4 `Correlation`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`, `JMA`, `NetMomentum`,
+      `KiJunV2`, `KeltnerUpper`, `KeltnerLower`, алиас `MACDHist`.
+* [ ] P5 `BoolAsNumberIndicator` (1/0/NaN) + регистрация 28 Boolean-индикаторов; отдельно
+      `CrossesAbove/CrossesBelow`.
+* [ ] Финал: обновить `EXPRESSION_GUIDE.md` (раздел 8 — число функций), `INDICATORS.md`, `CHANGELOG.md`
+      (секция Unreleased/Added), перенести этот документ в `docs/archive/`, удалить worktree;
+      прогнать `scripts/run-full-build-quiet.sh` до GREEN.
+
+---
+
+## 7. Принятые решения (2026-12-31)
+
+1. **Совместимость — только добавление.** Канон «входной ряд первым» вводится как *дополнительная*
+   арность: `ATR(14)` и `ATR(TR, 14)` действуют одновременно, `SuperTrend()`, `DonchianUpper(20)`,
+   `IchimokuTenkanSen()` остаются валидными. Следствие: пункт 5.1 (перегрузка по арности в
+   `FunctionRegistry`) — обязательное предусловие всего плана, без него P1–P3 невозможны.
+   Все фазы обязаны иметь тесты на неизменность старых выражений.
+2. **Multi-input вводится ручными обёртками.** `ADX`, `DX`, `±DI`, `AroonOscillator`, `MFI`, `VWAP`,
+   `OBV`, `Chaikin*`, `NVI/PVI/PVO`, `ROCV`, `TimeSegmentedVolume`, `III`, Donchian, Ichimoku,
+   `SuperTrend` + полосы, `ChandelierExit`, `Chop`, `MassIndex`, `ParabolicSar`,
+   `IntraDayMomentumIndex` получают явные входы через `reg(...)` в `BuiltinFunctions` (A4 + A5,
+   ~41 имя). Лимит автоскана «один индикатор-аргумент» (5.5) **не** снимается: многовходовые формы —
+   только явные ручные обёртки, чтобы порядок аргументов оставался читаемым и документированным.
+3. **Из расширений языка в этом цикле — только мост `Bool → Num`** (B3, фаза P5: свечные паттерны,
+   `UpTrend/DownTrend`, `Renko*`, `CrossesAbove/CrossesBelow`).
+4. **Вне объёма этого цикла:** keyword/enum-аргументы → pivot points и reversal (B4, 5 функций),
+   именованные серии/мультитаймфрейм (5.6), типизированные промежуточные значения Elliott/ZigZag
+   (B5, там же функции-сироты `ElliottProjection`/`ElliottInvalidationLevel`). Вернуться отдельными
+   задачами.
+
+### Что это меняет в объёме работ
+
+* Реализуемый контур: P0 → P1 → P2 → P3 → P4 → P5 (оценка 7–9 дней).
+* Пункт 5.5 (несколько индикатор-аргументов в автоскане) — не делаем, заменяется ручными обёртками.
+* Фазы P6 (enum-аргументы) и P7 (типизированные значения) помечены «отложено» и в этот цикл не входят.
+* После P5: явный вход есть у всех `Indicator<Num>`-функций, где он осмысленен; скрытых арностей не
+  осталось; доступны Boolean-индикаторы и статистика двух рядов. Осознанный остаток: B4, B5.
+
+---
+
+## Приложение A. Как воспроизвести срез
+
+Инвентаризация собрана из двух источников, оба — без изменения продукта:
+
+1. `ExpressionIndicator.getFunctionNames()` (268 имён) + зондирование арностей через публичный
+   `ExpressionIndicator.validate("NAME(1, 1, ...)", Map.of())` для k = 0..5.
+   Замечание: `validate` проверяет только структуру/арность/имена, поэтому частичные арности
+   (`MACD` 1 или 3, `SuperTrend` 0 или 2) видны как непрерывный диапазон — фактические ограничения
+   возникают на компиляции.
+2. Рефлексия по `ta4j-core/target/classes/org/ta4j/core/indicators/**`: для каждого класса — все публичные
+   конструкторы, выбранный движком конструктор, производное имя, причина исключения
+   (`NOT_NUM:<type>`, `ABSTRACT`, `NO_SUPPORTED_CTOR`, отсутствие регистрации).
+
+Классификация «ряд явный/неявный» для built-in функций — по телам `reg(functions, ...)` в
+`ExpressionIndicator.BuiltinFunctions`; для авто-функций — по ролям выбранного конструктора
+(`S` = `BarSeries` → ряд неявный, `I` = `Indicator` → явный).
