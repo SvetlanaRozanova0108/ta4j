@@ -487,4 +487,4 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 | `ElliottProjection(x)`, `ElliottInvalidationLevel(x)` | аргумент не `Num` (`ElliottScenarioIndicator`) — такие конструкторы скан не регистрирует вообще, имя в языке не появится; только `registerFunction` |
 
 Известные расхождения реестра с каноном «входной ряд — первый параметр» и план закрытия пробелов по
-индикаторам — в `docs/proposed/expression-indicator-series-parameter-inventory.md`.
+индикаторам — в `docs/archive/expression-indicator-series-parameter-inventory.md`.

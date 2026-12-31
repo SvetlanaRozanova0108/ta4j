@@ -6,6 +6,10 @@
 
 Дата инвентаризации: 2026-12-31, ветка `expression-indicator`.
 
+**Статус: выполнено.** Фазы P0–P5 закрыты (см. чеклист и «Итог P0+P1/P2/P3/P4/P5»), срез языка вырос с
+268 имён / 268 форм до **307 имён / 429 форм**. P6 (enum-аргументы) и P7 (промежуточные значения не-`Num`)
+осознанно вне цикла. Документ перенесён в `docs/archive/` как запись принятых решений.
+
 ---
 
 ## 1. Сводка
@@ -187,11 +191,14 @@
 | `KeltnerChannelUpperIndicator(middle, mult, int)` | `KeltnerUpper(x, n, mult)` (composable из `KeltnerChannelMiddle`) |
 | `KeltnerChannelLowerIndicator(middle, mult, int)` | `KeltnerLower(x, n, mult)` |
 
-### B3 — Boolean-индикаторы: нужен мост `Bool → Num` (28 реализуемых)
+### B3 — Boolean-индикаторы: нужен мост `Bool → Num` (28 реализуемых) ✅
 
 Проблема: значение типа `Boolean` не проходит проверку `indicatorTypeArgument(c) == Num.class`.
 План: обёртка `BoolAsNumberIndicator` (`true → 1`, `false → 0`, `NaN` при прогреве) + регистрация паттернов
 арностью 0/1/2 (пороги — числами).
+
+Реализовано в P5, кроме `Converges`/`Diverges` (enum-параметр → B4). Кодировка изменена на трёхзначную:
+`true → 1`, `false → 0`, прогрев → `-1` (не `NaN`) — подробности в «Итог P5».
 
 * Свечные паттерны (21): `Doji(n, pct)`, `Hammer`, `InvertedHammer`, `HangingMan`, `ShootingStar`,
   `BullishEngulfing`, `BearishEngulfing`, `BullishHarami`, `BearishHarami`, `BullishKicker`,
@@ -223,10 +230,12 @@
 Причина: цепочка «промежуточное значение не-`Num`». Требует дизайн-решения (типизированные подвыражения) —
 фаза P7.
 
-Отдельная находка: в реестре уже есть две функции-сироты — `ElliottProjection` и `ElliottInvalidationLevel`.
-Они зарегистрированы (арность 1), но их единственный аргумент обязан быть `ElliottScenarioIndicator`,
-который не-`Num` и в реестр не попадает. Вызвать их из выражения невозможно ни при каких аргументах:
-`... incompatible arguments (argument type mismatch)`. Либо убрать их из реестра, либо открывать B5.
+Отдельная находка: в реестре были две функции-сироты — `ElliottProjection` и `ElliottInvalidationLevel`:
+они зарегистрированы (арность 1), но их единственный аргумент обязан быть `ElliottScenarioIndicator`,
+который не-`Num` и в реестр не попадает, поэтому вызвать их из выражения нельзя ни при каких аргументах.
+Закрыто в P5: автоскан теперь читает сигнальный тип параметра (`indicatorArgumentOf`) и такие конструкторы не
+регистрирует — имена из среза исчезли, вместо `incompatible arguments` выражение получает
+`unknown function`.
 
 ### B6 — отдельные дешёвые победы и явные «не делаем»
 
@@ -329,8 +338,8 @@
 * [x] P4 `Correlation`/`CorrelationCoefficient`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`,
       `JMA`, `NetMomentum`, `KiJunV2`, `KeltnerUpper`, `KeltnerLower`, алиас `MACDHist` — только ручные `reg`,
       классы индикаторов не менялись. Детали — «Итог P4».
-* [ ] P5 `BoolAsNumberIndicator` (1/0/NaN) + регистрация 28 Boolean-индикаторов; отдельно
-      `CrossesAbove/CrossesBelow`.
+* [x] P5 `BoolAsNumberIndicator` (1/0/-1) + Boolean-индикаторы автосканом и ручными формами; отдельно
+      `CrossesAbove/CrossesBelow` и трёхзначная логика языка. Детали — «Итог P5».
 * [ ] Финал: обновить `EXPRESSION_GUIDE.md` (раздел 8 — число функций), `INDICATORS.md`, `CHANGELOG.md`
       (секция Unreleased/Added), перенести этот документ в `docs/archive/`, удалить worktree;
       прогнать `scripts/run-full-build-quiet.sh` до GREEN.
@@ -453,6 +462,49 @@
   (`MACDHist(Close, 9, 12)`, `KeltnerUpper(Close, 5)`, `Correlation(Close, 5)`).
 * Прогон `ta4j-core`: **4672 теста, 0 failures, 0 errors, 0 skipped**; полная сборка:
   **5339 тестов, 0 failures, 0 errors, 4 skipped** (те же headless/benchmark-пропуски `ta4j-examples`).
+
+### Итог P5 (выполнено 2026-12-31)
+
+* Срез языка: **307 имён / 429 форм** (+27 имён, +46 форм к P4).
+* Мост: `BoolAsNumberIndicator` (`indicators/helpers`) — `true → 1`, `false → 0`, нестабильный бар или `null` →
+  `-1`; `NaN` не возвращается никогда, unstable равен unstable обёрнутого индикатора, обёрнутый индикатор доступен
+  через `getBoolIndicator()`, публичные константы `TRUE`/`FALSE`/`UNKNOWN` — единственный источник кодировки
+  для всего DSL.
+* **Кодировка применена ко всему булеву слою языка** (решение пользователя, breaking): сравнения
+  (`>`, `>=`, `<`, `<=`, `=`, `!=` и формы `A<op>B`, включая `A<>B`) дают `-1`, если хотя бы один операнд
+  `NaN`; логика трёхзначная по Клини (`And`, `Or`, `Not`, `Xor`, `Nand`, `Nor`) — `And(0, -1) = 0`,
+  `And(1, -1) = -1`, `Or(1, -1) = 1`, `Or(0, -1) = -1`, `Not(-1) = -1`. Ровно `-1` теперь читается как
+  «неизвестно»; любое другое ненулевое число — как истина, то есть старые выражения на 1/0 не меняются.
+  Реализация: `Truth` (`TRUE`/`FALSE`/`UNKNOWN`) + `compare`/`logic`/`foldLogic` вместо `foldTruth`/`truthOf`.
+* `Mask(x)` — новая функция классической маски 1/0 (истина → 1, иначе 0): арифметика вида
+  `condition * size` на прогреве иначе умножает на `-1`.
+* Автоскан вместо 28 ручных `reg`: `isRegistrable` принимает классы с сигнальным типом `Boolean`,
+  `toVariant` оборачивает их в `BoolAsNumberIndicator` (`booleanSignal`), и тот же `toVariant` отбраковывает
+  индикатор-параметры, чей сигнальный тип не `Num` хелпер `indicatorArgumentOf` читает
+  `getGenericParameterTypes`, а для параметра-подкласса — его собственный сигнальный тип). Благодаря этому
+  `BooleanLogicIndicator`/`BooleanNotIndicator`/`BooleanTransformIndicator` в реестр не попали (логика уже есть
+  операторами), а формы `ElliottProjection`/`ElliottInvalidationLevel` исчезли из среза (см. B5).
+* Ручные формы (пороги, которые автоскан не связывает): `Doji(n, k)`, `Hammer/HangingMan/InvertedHammer/ShootingStar`
+  (`()` и `(k, k)`), `BullishKicker/BearishKicker/DarkCloud/Piercing([k])`, `MorningStar/EveningStar([k, k])`,
+  `ThreeWhiteSoldiers(n, k)`, `ThreeBlackCrows(n, k)`, `BullishMarubozu/BearishMarubozu` (`()` и `(n, k, k, k)`),
+  `UpTrend/DownTrend` (`()`, `(n)`, `(n, k)`), `RenkoUp/RenkoDown/RenkoX(x, k[, n])` и
+  `CrossesAbove(x, y)`/`CrossesBelow(x, y)`. Свечные паттерны читают `Bar`ы напрямую, поэтому формы с явным
+  `x` у них нет — это тот же отказ, что `SuperTrend` и `ParabolicSar` из «Итог P3».
+* Направления пересечений: `CrossIndicator(up, low)` истинен, когда `up` уходит ниже `low`, поэтому
+  `CrossesAbove(x, y) = CrossIndicator(y, x)` и `CrossesBelow(x, y) = CrossIndicator(x, y)`.
+* Отказ: `If(cond, then, else)` не добавлен — в языке нет трёхместного map-индикатора, а `Mask` закрывает
+  основной сценарий арифметической маски. Кандидат на будущий цикл вместе с `Converges`/`Diverges` (B4).
+* Тесты: `BoolAsNumberIndicatorTest` (9 методов × 2 фабрики чисел) — кодировка, `null`, прогрев, «никогда NaN»,
+  unstable, JSON round-trip, делегирование; в `ExpressionIndicatorTest` (+6 методов) — таблица Клини, `Mask`,
+  `NaN → -1` через `Unstable`, паттерны против прямых ta4j-классов, Renko и тренды,
+  `CrossesAbove/CrossesBelow` против `CrossIndicator`, отказы артностей. Два старых теста (`mixedNotations`,
+  `userExampleComputesComparisonOfSmoothedRsi`) переведены на новую семантику: на прогреве сравнение даёт `-1`,
+  а не `0`.
+* Тест-страж сигнатур: `UNBUILDABLE_FORMS` удалён — после того как скан перестал брать не-`Num`
+  индикатор-параметры, каждая зарегистрированная форма компилируется, поэтому проверка «форма собирается»
+  стала безусловной.
+* Прогон `ta4j-core`: **4702 теста, 0 failures, 0 errors, 0 skipped**; полная сборка:
+  **5369 тестов, 0 failures, 0 errors, 4 skipped** (те же headless/benchmark-пропуски `ta4j-examples`).
 
 ---
 
