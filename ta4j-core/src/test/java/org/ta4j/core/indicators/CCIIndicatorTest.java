@@ -3,12 +3,18 @@
  */
 package org.ta4j.core.indicators;
 
+import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -55,5 +61,61 @@ public class CCIIndicatorTest extends AbstractIndicatorTest<Indicator<Num>, Num>
         for (int i = 0; i < results20to30.length; i++) {
             assertNumEquals(results20to30[i], cci.getValue(i + 19));
         }
+    }
+
+    @Test
+    public void explicitTypicalPriceMatchesBarSeriesConstructor() {
+        BarSeries mixed = mixedPriceBars();
+        var fromSeries = new CCIIndicator(mixed, 3);
+        var fromTypicalPrice = new CCIIndicator(new TypicalPriceIndicator(mixed), 3);
+
+        assertEquals(fromSeries.getCountOfUnstableBars(), fromTypicalPrice.getCountOfUnstableBars());
+        assertIndicatorEquals(fromSeries, fromTypicalPrice);
+    }
+
+    @Test
+    public void explicitSourceIsUsedForTheCalculation() {
+        BarSeries mixed = mixedPriceBars();
+        var fromClose = new CCIIndicator(new ClosePriceIndicator(mixed), 3);
+        var fromTypicalPrice = new CCIIndicator(new TypicalPriceIndicator(mixed), 3);
+
+        // closes 11, 14, 12: mean 37/3, mean deviation 10/9, so
+        // CCI(2) = (12 - 37/3) / (0.015 * 10/9) = -20
+        assertNumEquals(-20d, fromClose.getValue(2));
+        // typical prices 32/3, 13, 13: mean 110/9, mean deviation 28/27, so
+        // CCI(2) = (13 - 110/9) / (0.015 * 28/27) = 50
+        assertNumEquals(50d, fromTypicalPrice.getValue(2));
+        assertIndicatorNotEquals(fromClose, fromTypicalPrice);
+    }
+
+    @Test
+    public void unstableBarsAccountForTheInput() {
+        BarSeries mixed = mixedPriceBars();
+        var rsiInput = new RSIIndicator(new ClosePriceIndicator(mixed), 5);
+        var fromClose = new CCIIndicator(new ClosePriceIndicator(mixed), 3);
+        var fromRsi = new CCIIndicator(rsiInput, 3);
+
+        assertEquals(2, fromClose.getCountOfUnstableBars());
+        assertEquals(fromClose.getCountOfUnstableBars() + rsiInput.getCountOfUnstableBars(),
+                fromRsi.getCountOfUnstableBars());
+    }
+
+    @Test
+    public void serializationRoundTripKeepsTheSource() {
+        BarSeries mixed = mixedPriceBars();
+        assertJsonRoundTrip(new CCIIndicator(mixed, 3));
+        assertJsonRoundTrip(new CCIIndicator(new ClosePriceIndicator(mixed), 3));
+    }
+
+    /**
+     * Bars whose typical price differs from the close price, i.e. a source that
+     * distinguishes the constructors.
+     */
+    private BarSeries mixedPriceBars() {
+        BarSeries mixed = new MockBarSeriesBuilder().withNumFactory(numFactory).build();
+        mixed.barBuilder().openPrice(10).highPrice(12).lowPrice(9).closePrice(11).add();
+        mixed.barBuilder().openPrice(11).highPrice(15).lowPrice(10).closePrice(14).add();
+        mixed.barBuilder().openPrice(14).highPrice(16).lowPrice(11).closePrice(12).add();
+        return mixed;
     }
 }

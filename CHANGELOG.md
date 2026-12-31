@@ -18,8 +18,24 @@
 - **Expression DSL signature guard**: `ExpressionFunctionSignatureTest` compiles every registered form against a real
   series and compares the language with the golden snapshot `expression-function-signatures.txt`
   (regenerate with `-Dexpression.signatures.update=true`).
+- **Explicit input series for CCI, Williams' R, RWI, Squeeze Pro, Stochastic K and Acceleration/Deceleration**: the
+  indicators gained `(Indicator<Num>, ...)` constructors, so the DSL now also accepts
+  `CCI(x, n)` (source instead of the typical price), `WilliamsR(x, n)`, `RWIHigh(x, n)`, `RWILow(x, n)` (the series
+  replacing the current bar high/low), `SqueezePro(x, n)` (momentum source), `StochasticOscillatorK(x, n)` and
+  `AccelerationDeceleration(x)` / `AccelerationDeceleration(x, n, n)` (source instead of the median price). The
+  existing period-only forms are unchanged and still use typical/close/high/low prices from the bar series.
+
+### Breaking
+- **Widened `WilliamsRIndicator` constructor parameters**: the four-argument constructor is now
+  `WilliamsRIndicator(Indicator<Num> close, int barCount, Indicator<Num> high, Indicator<Num> low)` instead of taking
+  `ClosePriceIndicator`/`HighPriceIndicator`/`LowPriceIndicator`. Existing code keeps compiling (the old arguments are
+  subtypes); only binaries compiled against the narrow signature need a rebuild.
 
 ### Changed
+- **`AccelerationDecelerationIndicator` serialization is now faithful**: the price source and both periods
+  (`barCountSma1`, `barCountSma2`) are recorded as fields while the awesome oscillator and its smoothing SMA are
+  `transient` derived caches, so `Indicator#toJson` / `Indicator#fromJson` restore the same indicator instead of
+  silently rebuilding it from the default 5/34 periods.
 - **Expression DSL validation checks argument roles**: `validate()` now rejects calls whose arguments do not match any
   registered form (e.g. `MACD(Close, 9)`, `SMA(Close, RSI(Close, 14))`) and lists all forms of the function; when only
   the concrete input type is wrong, the error names the type that is required (`ATR(x, n)` needs a `TRIndicator`).

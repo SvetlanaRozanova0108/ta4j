@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
 import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
 import org.ta4j.core.indicators.statistics.MeanDeviationIndicator;
@@ -19,35 +20,48 @@ import org.ta4j.core.num.Num;
 public class CCIIndicator extends CachedIndicator<Num> {
 
     private final Num factor;
-    private final TypicalPriceIndicator typicalPriceInd;
+    private final Indicator<Num> priceIndicator;
     private final SMAIndicator smaInd;
     private final MeanDeviationIndicator meanDeviationInd;
     private final int barCount;
 
     /**
-     * Constructor.
+     * Constructor, using the {@link TypicalPriceIndicator} of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame (normally 20)
      */
     public CCIIndicator(BarSeries series, int barCount) {
-        super(series);
-        this.factor = getBarSeries().numFactory().numOf(0.015);
-        this.typicalPriceInd = new TypicalPriceIndicator(series);
-        this.smaInd = new SMAIndicator(typicalPriceInd, barCount);
-        this.meanDeviationInd = new MeanDeviationIndicator(typicalPriceInd, barCount);
+        this(new TypicalPriceIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor, using any price source. The classic CCI uses
+     * {@link TypicalPriceIndicator}, any other series applies the same calculation
+     * to it (e.g. {@code new CCIIndicator(new ClosePriceIndicator(series), 20)}).
+     *
+     * @param priceIndicator the series the index is calculated from
+     * @param barCount       the time frame (normally 20)
+     * @since 0.22.3
+     */
+    public CCIIndicator(Indicator<Num> priceIndicator, int barCount) {
+        super(priceIndicator);
+        this.factor = priceIndicator.getBarSeries().numFactory().numOf(0.015);
+        this.priceIndicator = priceIndicator;
+        this.smaInd = new SMAIndicator(priceIndicator, barCount);
+        this.meanDeviationInd = new MeanDeviationIndicator(priceIndicator, barCount);
         this.barCount = barCount;
     }
 
     @Override
     protected Num calculate(int index) {
-        final Num typicalPrice = typicalPriceInd.getValue(index);
-        final Num typicalPriceAvg = smaInd.getValue(index);
+        final Num price = priceIndicator.getValue(index);
+        final Num priceAvg = smaInd.getValue(index);
         final Num meanDeviation = meanDeviationInd.getValue(index);
         if (meanDeviation.isZero()) {
             return getBarSeries().numFactory().zero();
         }
-        return (typicalPrice.minus(typicalPriceAvg)).dividedBy(meanDeviation.multipliedBy(factor));
+        return (price.minus(priceAvg)).dividedBy(meanDeviation.multipliedBy(factor));
     }
 
     @Override

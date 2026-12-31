@@ -6,6 +6,7 @@ package org.ta4j.core.indicators.expression;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import java.time.Duration;
@@ -18,14 +19,23 @@ import org.ta4j.core.BarSeries;
 import org.ta4j.core.BaseBarSeriesBuilder;
 import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.AbstractIndicatorTest;
+import org.ta4j.core.indicators.AccelerationDecelerationIndicator;
 import org.ta4j.core.indicators.averages.EMAIndicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
-import org.ta4j.core.indicators.RSIIndicator;
+import org.ta4j.core.indicators.CCIIndicator;
 import org.ta4j.core.indicators.helpers.AverageIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.MedianPriceIndicator;
 import org.ta4j.core.indicators.helpers.TRIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
+import org.ta4j.core.indicators.RWIHighIndicator;
+import org.ta4j.core.indicators.RWILowIndicator;
+import org.ta4j.core.indicators.RSIIndicator;
+import org.ta4j.core.indicators.SqueezeProIndicator;
+import org.ta4j.core.indicators.StochasticOscillatorKIndicator;
+import org.ta4j.core.indicators.WilliamsRIndicator;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
 
@@ -357,6 +367,33 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
         for (String expression : expressions) {
             ExpressionIndicator.validate(expression, Map.of());
         }
+    }
+
+    @Test
+    public void indicatorsWithAnExplicitInputMatchTheirJavaConstructors() {
+        assertExpressionMatches("CCI(TypicalPrice, 5)", new CCIIndicator(series, 5));
+        assertExpressionMatches("CCI(Close, 5)", new CCIIndicator(new ClosePriceIndicator(series), 5));
+        assertExpressionMatches("AccelerationDeceleration(MedianPrice)", new AccelerationDecelerationIndicator(series));
+        assertExpressionMatches("AccelerationDeceleration(MedianPrice, 2, 3)",
+                new AccelerationDecelerationIndicator(series, 2, 3));
+        assertExpressionMatches("AccelerationDeceleration(Close, 2, 3)",
+                new AccelerationDecelerationIndicator(new ClosePriceIndicator(series), 2, 3));
+        assertExpressionMatches("RWIHigh(High, 5)", new RWIHighIndicator(series, 5));
+        assertExpressionMatches("RWIHigh(Close, 5)", new RWIHighIndicator(new ClosePriceIndicator(series), 5));
+        assertExpressionMatches("RWILow(Low, 5)", new RWILowIndicator(series, 5));
+        assertExpressionMatches("RWILow(Close, 5)", new RWILowIndicator(new ClosePriceIndicator(series), 5));
+        assertExpressionMatches("SqueezePro(Close, 5)", new SqueezeProIndicator(series, 5));
+        assertExpressionMatches("SqueezePro(High, 5)", new SqueezeProIndicator(new HighPriceIndicator(series), 5));
+        assertExpressionMatches("StochasticOscillatorK(Close, 5)", new StochasticOscillatorKIndicator(series, 5));
+        assertExpressionMatches("StochasticOscillatorK(TypicalPrice, 5)",
+                new StochasticOscillatorKIndicator(new TypicalPriceIndicator(series), 5));
+        assertExpressionMatches("WilliamsR(Close, 5)", new WilliamsRIndicator(series, 5));
+        assertExpressionMatches("WilliamsR(MedianPrice, 5)",
+                new WilliamsRIndicator(new MedianPriceIndicator(series), 5));
+    }
+
+    private void assertExpressionMatches(String expression, Indicator<Num> expected) {
+        assertIndicatorEquals(expected, new ExpressionIndicator(series, expression));
     }
 
     @Test

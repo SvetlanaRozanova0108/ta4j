@@ -4,6 +4,9 @@
 package org.ta4j.core.indicators;
 
 import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import org.junit.Before;
@@ -13,6 +16,7 @@ import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -81,5 +85,43 @@ public class WilliamsRIndicatorTest extends AbstractIndicatorTest<Indicator<Num>
         assertNumEquals(-100d * (0.07 / 0.21), wr.getValue(1));
         assertNumEquals(-100d * (0.13 / 0.36), wr.getValue(2));
         assertNumEquals(-100d * (0.18 / 0.36), wr.getValue(3));
+    }
+
+    @Test
+    public void explicitClosePriceMatchesBarSeriesConstructor() {
+        var fromSeries = new WilliamsRIndicator(data, 5);
+        var fromClose = new WilliamsRIndicator(new ClosePriceIndicator(data), 5);
+
+        assertEquals(4, fromClose.getCountOfUnstableBars());
+        assertEquals(fromSeries.getCountOfUnstableBars(), fromClose.getCountOfUnstableBars());
+        assertIndicatorEquals(fromSeries, fromClose);
+        assertNumEquals(-47.2222, fromClose.getValue(4));
+    }
+
+    @Test
+    public void explicitSourceIsUsedAgainstTheBarSeriesExtremes() {
+        var fromTypicalPrice = new WilliamsRIndicator(new TypicalPriceIndicator(data), 5);
+        var withExplicitExtremes = new WilliamsRIndicator(new TypicalPriceIndicator(data), 5,
+                new HighPriceIndicator(data), new LowPriceIndicator(data));
+
+        assertIndicatorEquals(withExplicitExtremes, fromTypicalPrice);
+        assertIndicatorNotEquals(new WilliamsRIndicator(new ClosePriceIndicator(data), 5), fromTypicalPrice);
+    }
+
+    @Test
+    public void serializationRoundTripKeepsTheSource() {
+        assertJsonRoundTrip(new WilliamsRIndicator(data, 5));
+        assertJsonRoundTrip(new WilliamsRIndicator(new TypicalPriceIndicator(data), 5, new HighPriceIndicator(data),
+                new LowPriceIndicator(data)));
+    }
+
+    @Test
+    public void unstableBarsAccountForTheInput() {
+        var closeInput = new ClosePriceIndicator(data);
+        var rsiInput = new RSIIndicator(closeInput, 4);
+
+        assertEquals(4, new WilliamsRIndicator(closeInput, 5).getCountOfUnstableBars());
+        assertEquals(4 + rsiInput.getCountOfUnstableBars(),
+                new WilliamsRIndicator(rsiInput, 5).getCountOfUnstableBars());
     }
 }

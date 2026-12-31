@@ -52,7 +52,7 @@
 
 | Сейчас | Целевая форма | Что есть в Java | Препятствие |
 |---|---|---|---|
-| `ATR(n)` | `ATR(x, n)` | `ATRIndicator(TRIndicator, int)` | первый аргумент — `TRIndicator`, а не `Indicator<Num>`; нужно либо ослабить тип, либо обёртка `ATR(TR, 14)` |
+| `ATR(n)` | `ATR(x, n)` | `ATRIndicator(TRIndicator, int)` | закрыто в P1: форма `ATR(x, n)` требует `TRIndicator` и доступна как `ATR(TR(), n)`; ослаблять тип до `Indicator<Num>` не стали (см. «Итог P2») |
 | `WilliamsR(n)` | `WilliamsR(x, n)` | `WilliamsRIndicator(ClosePriceIndicator, int, HighPriceIndicator, LowPriceIndicator)` | 4 аргумента, из них 3 индикатора; автоскан поддерживает один индикатор-аргумент |
 | `StochasticOscillatorK(n)` | `StochasticOscillatorK(x, n)` | `(Indicator<Num>, int, Indicator<Num>, Indicator<Num>)` | 2 индикатор-аргумента; для канона `(x, n)` нужен новый convenience-конструктор |
 | `RecentZigZagSwingHigh()` | `RecentZigZagSwingHigh(x, state)` | `(ZigZagStateIndicator, Indicator<Num>)` | `ZigZagState` — не `Num`, в реестр не регистрируется (блок группы B5) |
@@ -284,7 +284,7 @@
 |---|---|---|---|
 | **P0** ✅ | `getFunctionSignatures()` + тест-страж «руководство ≡ реестр» + фиксация текущего среза (этот документ в `docs/archive/` после реализации) | 0.5 дня | реестр перестаёт расходиться с документацией |
 | **P1** ✅ | Движок: перегрузка по арности (5.1), приоритет `Indicator`-конструктора (5.2), регистрация всех форм (5.3) | 1–1.5 дня | A1 (8 функций) + 29 скрытых арностей становятся доступны; тесты на совместимость старых выражений |
-| **P2** | Новые `(Indicator<Num>, ...)`-конструкторы: `CCI`, `AccelerationDeceleration`, `RWIHigh`, `RWILow`, `SqueezePro`, `StochasticOscillatorK`, ослабление типа в `ATR` | 1–2 дня | A2 (кроме zigzag) + A3 (5 функций) |
+| **P2** ✅ | Новые `(Indicator<Num>, ...)`-конструкторы: `CCI`, `AccelerationDeceleration`, `RWIHigh`, `RWILow`, `SqueezePro`, `StochasticOscillatorK`, ослабление типа в `ATR` | 1–2 дня | A2 (кроме zigzag) + A3 (5 функций) |
 | **P3** | Ручные обёртки multi-input: A4 (36) + A5 (6) — объёмные, каналы, Ichimoku, SuperTrend, Donchian | 2–3 дня | ни один «честно-серийный» индикатор не остаётся без явных входов |
 | **P4** | B1 (3) + B2 (6) — ручные `reg`, без изменений движка | 0.5–1 дня | статистика двух рядов, Bollinger %B, JMA, NetMomentum, KiJunV2, Keltner upper/lower |
 | **P5** | Bool→Num мост + 28 Boolean-индикаторов (B3), включая `CrossesAbove/CrossesBelow` | 1–2 дня | свечные паттерны и пересечения доступны из выражений |
@@ -310,8 +310,13 @@
 * [x] P1.3 Тесты совместимости: все формы из руководства компилируются, старые выражения (`ATR(14)`,
       `SuperTrend()`, `DonchianUpper(20)`, `IchimokuTenkanSen()`) резолвятся в прежние конструкторы, узкая/общая
       пары (`StochasticRSI`) сверены с прямыми вызовами ta4j.
-* [ ] P2 Новые конструкторы `(Indicator<Num>, ...)` + тесты прогрева/`NaN`/look-ahead по
-      `indicators/AGENTS.md`; ослабить тип входа в `ATRIndicator`.
+* [x] P2 Новые конструкторы `(Indicator<Num>, ...)` + тесты прогрева (`getCountOfUnstableBars`) и явного входа:
+      `CCIIndicator(Indicator<Num>, int)`, `AccelerationDecelerationIndicator(Indicator<Num>)` и
+      `(Indicator<Num>, int, int)`, `RWIHighIndicator(Indicator<Num>, int)`, `RWILowIndicator(Indicator<Num>, int)`,
+      `SqueezeProIndicator(Indicator<Num>, int)` и `(Indicator<Num>, int, double, double, double, double)`,
+      `StochasticOscillatorKIndicator(Indicator<Num>, int)`, `WilliamsRIndicator(Indicator<Num>, int)`
+      (четвёрочный конструктор `WilliamsRIndicator` расширен до `Indicator<Num>`-параметров).
+      Ослабление типа входа в `ATRIndicator` сознательно НЕ сделано — см. «Итог P2».
 * [ ] P3 Ручные обёртки A4/A5 (порядок аргументов: ценовые входы → периоды → множители); `DonchianUpper`
       реализовать через `MaxValue(x, n)`, чтобы не дублировать `DonchianChannelUpper`.
 * [ ] P4 `Correlation`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`, `JMA`, `NetMomentum`,
@@ -332,6 +337,39 @@
 * Ограничение автоскана сохранено: не более двух `int` и одного индикатор-параметра, поэтому конструкторы
   `KST`, `ConnorsRsi`, `SchaffTrendCycle`, `TrendLine*` с тремя и более `int`/`double` по-прежнему
   не регистрируются (это P3).
+
+### Итог P2 (выполнено 2026-12-31)
+
+* Срез языка: **268 имён → 319 форм** (+8 форм: `CCI(x, n)`, `WilliamsR(x, n)`, `RWIHigh(x, n)`, `RWILow(x, n)`,
+  `SqueezePro(x, n)`, `StochasticOscillatorK(x, n)`, `AccelerationDeceleration(x)`, `AccelerationDeceleration(x, n, n)`).
+* Группа A3 закрыта полностью (5 функций), A2 — полностью, кроме zigzag-свингов (упираются в `ZigZagStateIndicator`,
+  группа B5). `WilliamsR` из A2 сделан convenience-конструктором `(x, n)`; multi-input-форма
+  `(high, low, close, n)` — по-прежнему P3.
+* Новые конструкторы следуют соглашению `indicators/AGENTS.md`: `BarSeries`-конструктор делегирует в
+  `(Indicator<Num>, ...)`, производные значения/прогрев считаются по входной серии
+  (`Math.max(barCount, input.getCountOfUnstableBars())` у RWI, вход уже учтён в CCI/AC/K/WR/SqueezePro);
+  look-ahead не добавлен — вход читается только в позиции `index`.
+* Тесты: в каждом затронутом `*IndicatorTest` — делегирование (`assertIndicatorEquals` старых и новых конструкторов),
+  «источник реально используется» (`assertIndicatorNotEquals` + точные опорные значения CCI −20/50), и прямая проверка
+  `getCountOfUnstableBars()` на входе с ненулевым прогревом (`RSIIndicator`). В `ExpressionIndicatorTest` —
+  эквивалентность новых DSL-форм прямым вызовам ta4j.
+* Все новые публичные конструкторы помечены `@since 0.22.3`; соглашение «`BarSeries`-конструктор делегирует в
+  `(Indicator<Num>, ...)`-перегрузку, один индикатор-параметр и не более двух `int`» зафиксировано в
+  `indicators/AGENTS.md`.
+* Serialization: round-trip (`toJson` → `fromJson`) проверен отдельным тестом на каждом затронутом индикаторе
+  (`TestUtils.assertJsonRoundTrip`). У `AccelerationDecelerationIndicator` он не проходил и до P2: периоды не были
+  полями, поэтому `(..., 2, 3)` восстанавливался с дефолтами 5/34, а после добавления `(Indicator<Num>, ...)`-конструктора
+  десериализатор начал брать одноаргументную форму и вкладывать осциллятор сам в себя. Исправлено по конвенции
+  `serialization/AGENTS.md`: вход и периоды — поля, производные `awesome`/`sma` помечены `transient`
+  (дескриптор стал `{barCountSma1, barCountSma2} + [MedianPrice]`).
+* Известный предсуществующий разрыв (вне P2): `SqueezeProIndicator` не восстанавливается из JSON —
+  `StandardDeviationIndicator` не имеет пригодного конструктора (`no suitable constructor found`), ошибка
+  воспроизводится и на базе. Чинится в отдельной задаче по сериализации.
+* **`ATRIndicator` ослаблен не был.** `TRIndicator` можно построить только из `BarSeries`, поэтому `ATR(x, n)` с
+  `Indicator<Num>` принял бы произвольную серию и молча считал бы её средним (`ATR(Close, 14)` = `MMA(Close, 14)`) —
+  это семантическая ловушка вместо явного входа. Существующая форма `ATR(TR(), n)` даёт нужный канон, а ошибка
+  по-прежнему называет требуемый `TRIndicator`. Ослабление также сделала бы `getTRIndicator()` nullable или
+  ломающим API. Если понадобится ATR от «своего» TR (другая серия/таймфрейм) — это P6/мультитаймфрейм.
 
 ---
 

@@ -3,12 +3,20 @@
  */
 package org.ta4j.core.indicators;
 
+import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.HighPriceIndicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.TypicalPriceIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -50,5 +58,42 @@ public class StochasticOscillatorKIndicatorTest extends AbstractIndicatorTest<In
         assertNumEquals(313 / 3.5, sof.getValue(0));
         assertNumEquals(1000 / 10.81, sof.getValue(12));
         assertNumEquals(57.8168, sof.getValue(13));
+    }
+
+    @Test
+    public void explicitClosePriceMatchesBarSeriesConstructor() {
+        var fromSeries = new StochasticOscillatorKIndicator(data, 14);
+        var fromClose = new StochasticOscillatorKIndicator(new ClosePriceIndicator(data), 14);
+
+        assertEquals(fromSeries.getCountOfUnstableBars(), fromClose.getCountOfUnstableBars());
+        assertIndicatorEquals(fromSeries, fromClose);
+        assertNumEquals(57.8168, fromClose.getValue(13));
+    }
+
+    @Test
+    public void explicitSourceIsUsedAgainstTheBarSeriesExtremes() {
+        var fromTypicalPrice = new StochasticOscillatorKIndicator(new TypicalPriceIndicator(data), 14);
+        var withExplicitExtremes = new StochasticOscillatorKIndicator(new TypicalPriceIndicator(data), 14,
+                new HighPriceIndicator(data), new LowPriceIndicator(data));
+
+        assertIndicatorEquals(withExplicitExtremes, fromTypicalPrice);
+        assertIndicatorNotEquals(new StochasticOscillatorKIndicator(new ClosePriceIndicator(data), 14),
+                fromTypicalPrice);
+    }
+
+    @Test
+    public void serializationRoundTripKeepsTheSource() {
+        assertJsonRoundTrip(new StochasticOscillatorKIndicator(data, 14));
+        assertJsonRoundTrip(new StochasticOscillatorKIndicator(new TypicalPriceIndicator(data), 14));
+    }
+
+    @Test
+    public void unstableBarsAccountForTheInput() {
+        var closeInput = new ClosePriceIndicator(data);
+        var rsiInput = new RSIIndicator(closeInput, 4);
+
+        assertEquals(13, new StochasticOscillatorKIndicator(closeInput, 14).getCountOfUnstableBars());
+        assertEquals(13 + rsiInput.getCountOfUnstableBars(),
+                new StochasticOscillatorKIndicator(rsiInput, 14).getCountOfUnstableBars());
     }
 }

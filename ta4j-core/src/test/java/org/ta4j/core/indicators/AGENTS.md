@@ -12,6 +12,9 @@
 
 ## Test coverage
 - Tests covering round trip serialization/deserialization must be included for all indicators.
+- Use `TestUtils.assertJsonRoundTrip(indicator)` for these round trips: it compares the component descriptor, the
+  unstable count and every value of the restored indicator, so descriptor changes (new fields, `transient`
+  derived caches) cannot silently alter reconstruction.
 - When indicators expose helper methods (e.g., returning the source index), test them directly alongside the numeric output.
 - Include scenarios with missing or `NaN` data to ensure indicators react gracefully.
 - Mirror plateau edge cases (equal highs/lows exceeding the allowance) so future contributors keep the NaN/flat-top logic intact.

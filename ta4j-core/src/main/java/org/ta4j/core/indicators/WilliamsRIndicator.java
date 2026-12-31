@@ -22,8 +22,8 @@ public class WilliamsRIndicator extends CachedIndicator<Num> {
 
     private final Indicator<Num> closePriceIndicator;
     private final int barCount;
-    private final HighPriceIndicator highPriceIndicator;
-    private final LowPriceIndicator lowPriceIndicator;
+    private final Indicator<Num> highPriceIndicator;
+    private final Indicator<Num> lowPriceIndicator;
     private final Num multiplier;
 
     /**
@@ -38,16 +38,30 @@ public class WilliamsRIndicator extends CachedIndicator<Num> {
     }
 
     /**
+     * Constructor with the {@link HighPriceIndicator} and {@link LowPriceIndicator}
+     * of the bar series of {@code closePriceIndicator}, i.e. Williams' R for any
+     * price source against the highs and lows of its own series.
+     *
+     * @param closePriceIndicator the price series
+     * @param barCount            the time frame
+     * @since 0.22.3
+     */
+    public WilliamsRIndicator(Indicator<Num> closePriceIndicator, int barCount) {
+        this(closePriceIndicator, barCount, new HighPriceIndicator(closePriceIndicator.getBarSeries()),
+                new LowPriceIndicator(closePriceIndicator.getBarSeries()));
+    }
+
+    /**
      * Constructor.
      *
-     * @param closePriceIndicator the {@link ClosePriceIndicator}
+     * @param closePriceIndicator the price series
      * @param barCount            the time frame for {@code highPriceIndicator} and
      *                            {@code lowPriceIndicator}
-     * @param highPriceIndicator  the {@link HighPriceIndicator}
-     * @param lowPriceIndicator   the {@link LowPriceIndicator}
+     * @param highPriceIndicator  the highest price series
+     * @param lowPriceIndicator   the lowest price series
      */
-    public WilliamsRIndicator(ClosePriceIndicator closePriceIndicator, int barCount,
-            HighPriceIndicator highPriceIndicator, LowPriceIndicator lowPriceIndicator) {
+    public WilliamsRIndicator(Indicator<Num> closePriceIndicator, int barCount, Indicator<Num> highPriceIndicator,
+            Indicator<Num> lowPriceIndicator) {
         super(closePriceIndicator);
         this.closePriceIndicator = closePriceIndicator;
         this.barCount = barCount;
