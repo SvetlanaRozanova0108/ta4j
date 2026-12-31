@@ -326,8 +326,9 @@
 * [x] P3 Ручные обёртки A4/A5 (порядок аргументов: входные серии → периоды → множители). `DonchianUpper/Lower`
       повёрнуты к `DonchianChannelUpper/LowerIndicator(x, n)` — дублирования через `MaxValue(x, n)` не появилось.
       Детали и отказы — «Итог P3».
-* [ ] P4 `Correlation`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`, `JMA`, `NetMomentum`,
-      `KiJunV2`, `KeltnerUpper`, `KeltnerLower`, алиас `MACDHist`.
+* [x] P4 `Correlation`/`CorrelationCoefficient`, `Covariance`, `PearsonCorrelation`, `BollingerPercentB`,
+      `JMA`, `NetMomentum`, `KiJunV2`, `KeltnerUpper`, `KeltnerLower`, алиас `MACDHist` — только ручные `reg`,
+      классы индикаторов не менялись. Детали — «Итог P4».
 * [ ] P5 `BoolAsNumberIndicator` (1/0/NaN) + регистрация 28 Boolean-индикаторов; отдельно
       `CrossesAbove/CrossesBelow`.
 * [ ] Финал: обновить `EXPRESSION_GUIDE.md` (раздел 8 — число функций), `INDICATORS.md`, `CHANGELOG.md`
@@ -424,6 +425,34 @@
   и `TestUtils.assertJsonRoundTrip`. Прогон `ta4j-core`: **4664 теста, 0 failures, 0 errors, 0 skipped**; полная
   сборка `scripts/run-full-build-quiet.sh`: **5331 тест, 0 failures, 0 errors, 4 skipped** (4 — headless-GUI и
   benchmark-тесты `ta4j-examples`, пропускаются и на базе).
+
+### Итог P4 (выполнено 2026-12-31)
+
+* Срез языка: **280 имён → 383 формы** (+12 имён, +19 форм). Классы индикаторов не изменялись — всё сделано
+  ручными `reg(...)` в `BuiltinFunctions.register`, имена свободны (автоскан эти классы не берёт: два
+  `Indicator`-параметра либо `double`/`Number`).
+* B1 закрыт: `Covariance(x, y, n)`, `Correlation(x, y, n)` (+ синоним `CorrelationCoefficient` по имени класса),
+  `PearsonCorrelation(x, y, n)`.
+* B2 закрыт: `JMA(x, n)` (phase 50, power 2) и `JMA(x, n, phase, power)`; `KiJunV2(high, low, n)`;
+  `NetMomentum(x, n, pivot)` и `NetMomentum(x, n, pivot, decay)` (`decay` ∈ (0, 1]);
+  `BollingerPercentB(x, n[, k])`; `KeltnerUpper/Lower(x, n, k)` и `KeltnerUpper/Lower(x, n, atrN, k)` —
+  множитель всегда последний, период ATR по умолчанию равен периоду EMA.
+* Алиасы: `MACDHist(x)`, `MACDHist(x, signal)`, `MACDHist(x, signal, short, long)` =
+  `Subtract(MACD(...), EMA(MACD(...), signal))`, сигнал по умолчанию 9; аргументы следуют порядку
+  `MACDSignal(x, signal, short, long)`, чтобы `MACDHist(x, 3, 5, 10)` совпадал с `MACDSignal(x, 3, 5, 10)`.
+  Из того же абзаца плана добавлен `BollingerMiddle(x, n)`; `StochK`/`StochD` не добавлялись (имена-двойники
+  `StochasticOscillatorK/D` уже есть), `Chandelier(x, n, k)` — тоже: long и short это разные функции, а
+  «дефолтной» стороны у пары нет.
+* Константы по умолчанию вынесены в `DEFAULT_BOLLINGER_K`, `DEFAULT_MACD_SIGNAL`, `DEFAULT_JMA_PHASE`,
+  `DEFAULT_JMA_POWER`; `multiplier(...)` (полосы Боллинджера) использует ту же константу.
+* Домен `decay` нельзя выразить в `ArgumentKind`, поэтому `NetMomentum(x, n, k, k)` добавлен в
+  `SPECIFIC_FORMS` теста сигнатур: зонд строит его как `NetMomentum(RSI(Close, 7), 7, 50, 0.9)`.
+* Тесты: `Covariance(Close, Close, 5)` сверен с `Variance(Close, 5)` и `Correlation(Close, Close, 5) = 1`
+  (то есть реально используются оба входа); каждая новая форма сравнена с прямой сборкой ta4j; `MACDHist` сравнен
+  с `Subtract(MACD, MACDSignal)` и с прямой композицией; проверены отказы артностей
+  (`MACDHist(Close, 9, 12)`, `KeltnerUpper(Close, 5)`, `Correlation(Close, 5)`).
+* Прогон `ta4j-core`: **4672 теста, 0 failures, 0 errors, 0 skipped**; полная сборка:
+  **5339 тестов, 0 failures, 0 errors, 4 skipped** (те же headless/benchmark-пропуски `ta4j-examples`).
 
 ---
 

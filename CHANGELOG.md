@@ -42,6 +42,18 @@
   `ParabolicSar` still read bar prices directly from the series and are unchanged.
 - **Expression DSL second registration pass**: `BuiltinFunctions.registerExplicitInputForms` adds the forms that need
   more than one input series after the reflective scan, which only derives forms with a single `Indicator` argument.
+- **Expression DSL functions for two-series statistics and parameterised indicators**: eleven new names, built from
+  existing indicator classes, close the remaining gaps of the inventory (phase P4):
+  `Covariance(x, y, n)`, `Correlation(x, y, n)` / `CorrelationCoefficient(x, y, n)` and
+  `PearsonCorrelation(x, y, n)` (`CorrelationCoefficientIndicator`, `CovarianceIndicator`,
+  `PearsonCorrelationIndicator`); `JMA(x, n)` / `JMA(x, n, phase, power)` (`JMAIndicator`, defaults phase 50 and
+  power 2); `KiJunV2(high, low, n)` (`KiJunV2Indicator`); `NetMomentum(x, n, pivot)` /
+  `NetMomentum(x, n, pivot, decay)` (`NetMomentumIndicator`, `decay` within (0, 1]); `BollingerPercentB(x, n[, k])`
+  (`PercentBIndicator`); `BollingerMiddle(x, n)` for `BollingerBandsMiddle(SMA(x, n))`; `KeltnerUpper(x, n[, atrPeriod], k)`
+  and `KeltnerLower(x, n[, atrPeriod], k)` (`KeltnerChannelUpperIndicator`/`KeltnerChannelLowerIndicator` around
+  `KeltnerChannelMiddleIndicator`); and the alias `MACDHist(x[, signal[, short, long]])` for
+  `Subtract(MACD(...), MACDSignal(...))` with the usual signal period 9. The language grows to 280 names and
+  383 forms.
 
 ### Breaking
 - **Widened `WilliamsRIndicator` constructor parameters**: the four-argument constructor is now

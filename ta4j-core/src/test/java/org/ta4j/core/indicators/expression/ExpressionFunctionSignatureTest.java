@@ -93,6 +93,9 @@ public class ExpressionFunctionSignatureTest extends AbstractIndicatorTest<Indic
         forms.put("TRENDLINERESISTANCE(x, n, n)", "TrendLineResistance(RecentFractalSwingHigh(3), 3, 3)");
         forms.put("TRENDLINESUPPORT(x, n, n)", "TrendLineSupport(RecentFractalSwingLow(3), 3, 3)");
         forms.put("SWINGPOINTMARKER(x)", "SwingPointMarker(RecentFractalSwingHigh(3))");
+        // the decay factor of NetMomentum has to stay within (0, 1], the generic number
+        // does not
+        forms.put("NetMomentum(x, n, k, k)", "NetMomentum(RSI(Close, 7), 7, 50, 0.9)");
         return forms;
     }
 

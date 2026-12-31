@@ -20,8 +20,21 @@ import org.ta4j.core.BaseBarSeriesBuilder;
 import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.AbstractIndicatorTest;
 import org.ta4j.core.indicators.AccelerationDecelerationIndicator;
+import org.ta4j.core.indicators.MACDIndicator;
+import org.ta4j.core.indicators.NetMomentumIndicator;
 import org.ta4j.core.indicators.averages.EMAIndicator;
+import org.ta4j.core.indicators.averages.JMAIndicator;
+import org.ta4j.core.indicators.averages.KiJunV2Indicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
+import org.ta4j.core.indicators.bollinger.PercentBIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelLowerIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelMiddleIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelUpperIndicator;
+import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
+import org.ta4j.core.indicators.statistics.CorrelationCoefficientIndicator;
+import org.ta4j.core.indicators.statistics.CovarianceIndicator;
+import org.ta4j.core.indicators.statistics.PearsonCorrelationIndicator;
+import org.ta4j.core.indicators.statistics.VarianceIndicator;
 import org.ta4j.core.indicators.CCIIndicator;
 import org.ta4j.core.indicators.helpers.AverageIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
@@ -397,6 +410,66 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
     }
 
     @Test
+    public void twoSeriesStatisticsMatchTa4jIndicators() {
+        ClosePriceIndicator close = new ClosePriceIndicator(series);
+        HighPriceIndicator high = new HighPriceIndicator(series);
+        assertExpressionMatches("Covariance(Close, High, 5)", new CovarianceIndicator(close, high, 5));
+        assertExpressionMatches("Correlation(Close, High, 5)", new CorrelationCoefficientIndicator(close, high, 5));
+        assertExpressionMatches("CorrelationCoefficient(Close, High, 5)",
+                new CorrelationCoefficientIndicator(close, high, 5));
+        assertExpressionMatches("PearsonCorrelation(Close, High, 5)", new PearsonCorrelationIndicator(close, high, 5));
+        // a series correlated with itself is 1 and its own covariance is its variance,
+        // which also proves that both inputs are used
+        assertNumEquals(1.0, new ExpressionIndicator(series, "Correlation(Close, Close, 5)").getValue(9));
+        assertExpressionMatches("Covariance(Close, Close, 5)", new VarianceIndicator(close, 5));
+    }
+
+    @Test
+    public void adaptiveAveragesMatchTa4jIndicators() {
+        ClosePriceIndicator close = new ClosePriceIndicator(series);
+        assertExpressionMatches("JMA(Close, 5)", new JMAIndicator(close, 5, 50, 2));
+        assertExpressionMatches("JMA(Close, 5, -100, 1)", new JMAIndicator(close, 5, -100, 1));
+        assertExpressionMatches("KiJunV2(High, Low, 5)",
+                new KiJunV2Indicator(new HighPriceIndicator(series), new LowPriceIndicator(series), 5));
+    }
+
+    @Test
+    public void percentBAndKeltnerBandsMatchTa4jIndicators() {
+        ClosePriceIndicator close = new ClosePriceIndicator(series);
+        TypicalPriceIndicator typical = new TypicalPriceIndicator(series);
+        assertIndicatorEquals(new ExpressionIndicator(series, "BollingerBandsMiddle(SMA(Close, 5))"),
+                new ExpressionIndicator(series, "BollingerMiddle(Close, 5)"));
+        assertExpressionMatches("BollingerPercentB(Close, 5)", new PercentBIndicator(close, 5, 2));
+        assertExpressionMatches("BollingerPercentB(Close, 5, 1.5)", new PercentBIndicator(close, 5, 1.5));
+
+        KeltnerChannelMiddleIndicator middle = new KeltnerChannelMiddleIndicator(typical, 5);
+        assertExpressionMatches("KeltnerUpper(TypicalPrice, 5, 2)", new KeltnerChannelUpperIndicator(middle, 2, 5));
+        assertExpressionMatches("KeltnerLower(TypicalPrice, 5, 2)", new KeltnerChannelLowerIndicator(middle, 2, 5));
+        // the third number is the ATR period, the multiplier stays last
+        assertExpressionMatches("KeltnerUpper(TypicalPrice, 5, 3, 2)", new KeltnerChannelUpperIndicator(middle, 2, 3));
+        assertExpressionMatches("KeltnerLower(TypicalPrice, 5, 3, 2)", new KeltnerChannelLowerIndicator(middle, 2, 3));
+    }
+
+    @Test
+    public void netMomentumAndMacdHistogramMatchTheirDefinitions() {
+        RSIIndicator rsi = new RSIIndicator(new ClosePriceIndicator(series), 5);
+        assertExpressionMatches("NetMomentum(RSI(Close, 5), 3, 50)", new NetMomentumIndicator(rsi, 3, 50.0));
+        assertExpressionMatches("NetMomentum(RSI(Close, 5), 3, 50, 0.9)", new NetMomentumIndicator(rsi, 3, 50.0, 0.9));
+
+        assertIndicatorEquals(new ExpressionIndicator(series, "Subtract(MACD(Close), MACDSignal(Close, 9))"),
+                new ExpressionIndicator(series, "MACDHist(Close)"));
+        assertIndicatorEquals(
+                new ExpressionIndicator(series, "Subtract(MACD(Close, 5, 10), MACDSignal(Close, 3, 5, 10))"),
+                new ExpressionIndicator(series, "MACDHist(Close, 3, 5, 10)"));
+        assertIndicatorEquals(new ExpressionIndicator(series, "MACDHist(Close, 9)"),
+                new ExpressionIndicator(series, "MACDHist(Close)"));
+
+        MACDIndicator macd = new MACDIndicator(new ClosePriceIndicator(series), 5, 10);
+        assertIndicatorEquals(BinaryOperationIndicator.difference(macd, new EMAIndicator(macd, 3)),
+                new ExpressionIndicator(series, "MACDHist(Close, 3, 5, 10)"));
+    }
+
+    @Test
     public void validateRejectsAritiesBetweenTheForms() {
         assertThrows(ExpressionValidationException.class,
                 () -> ExpressionIndicator.validate("MACD(Close, 9)", Map.of()));
@@ -409,6 +482,12 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
                 () -> ExpressionIndicator.validate("BollingerUpper(Close)", Map.of()));
         assertThrows(ExpressionValidationException.class,
                 () -> ExpressionIndicator.validate("SuperTrend(10)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("MACDHist(Close, 9, 12)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("KeltnerUpper(Close, 5)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("Correlation(Close, 5)", Map.of()));
     }
 
     @Test

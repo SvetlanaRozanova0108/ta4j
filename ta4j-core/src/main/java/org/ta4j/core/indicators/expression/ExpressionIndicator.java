@@ -22,6 +22,7 @@ import org.ta4j.core.indicators.FisherIndicator;
 import org.ta4j.core.indicators.IntraDayMomentumIndexIndicator;
 import org.ta4j.core.indicators.MACDIndicator;
 import org.ta4j.core.indicators.MassIndexIndicator;
+import org.ta4j.core.indicators.NetMomentumIndicator;
 import org.ta4j.core.indicators.PPOIndicator;
 import org.ta4j.core.indicators.RSIIndicator;
 import org.ta4j.core.indicators.ROCIndicator;
@@ -29,7 +30,9 @@ import org.ta4j.core.indicators.UlcerIndexIndicator;
 import org.ta4j.core.indicators.averages.DoubleEMAIndicator;
 import org.ta4j.core.indicators.averages.EMAIndicator;
 import org.ta4j.core.indicators.averages.HMAIndicator;
+import org.ta4j.core.indicators.averages.JMAIndicator;
 import org.ta4j.core.indicators.averages.KAMAIndicator;
+import org.ta4j.core.indicators.averages.KiJunV2Indicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
 import org.ta4j.core.indicators.averages.SMMAIndicator;
 import org.ta4j.core.indicators.averages.TMAIndicator;
@@ -48,6 +51,7 @@ import org.ta4j.core.indicators.bollinger.BollingerBandWidthIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsLowerIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsMiddleIndicator;
 import org.ta4j.core.indicators.bollinger.BollingerBandsUpperIndicator;
+import org.ta4j.core.indicators.bollinger.PercentBIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelLowerIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelMiddleIndicator;
 import org.ta4j.core.indicators.donchian.DonchianChannelUpperIndicator;
@@ -72,9 +76,15 @@ import org.ta4j.core.indicators.ichimoku.IchimokuLineIndicator;
 import org.ta4j.core.indicators.ichimoku.IchimokuSenkouSpanAIndicator;
 import org.ta4j.core.indicators.ichimoku.IchimokuSenkouSpanBIndicator;
 import org.ta4j.core.indicators.ichimoku.IchimokuTenkanSenIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelLowerIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelMiddleIndicator;
+import org.ta4j.core.indicators.keltner.KeltnerChannelUpperIndicator;
 import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
 import org.ta4j.core.indicators.numeric.UnaryOperationIndicator;
+import org.ta4j.core.indicators.statistics.CorrelationCoefficientIndicator;
+import org.ta4j.core.indicators.statistics.CovarianceIndicator;
 import org.ta4j.core.indicators.statistics.MeanDeviationIndicator;
+import org.ta4j.core.indicators.statistics.PearsonCorrelationIndicator;
 import org.ta4j.core.indicators.statistics.StandardDeviationIndicator;
 import org.ta4j.core.indicators.statistics.StandardErrorIndicator;
 import org.ta4j.core.indicators.statistics.VarianceIndicator;
@@ -566,6 +576,18 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
      */
     private static final class BuiltinFunctions {
 
+        /**
+         * Multiplier of the standard deviation in
+         * {@code BollingerUpper/Lower/PercentB(x, n)}.
+         */
+        private static final double DEFAULT_BOLLINGER_K = 2;
+        /** Signal line period of {@code MACDHist(x)}. */
+        private static final int DEFAULT_MACD_SIGNAL = 9;
+        /** Phase of {@code JMA(x, n)}: the neutral phase of Jouini/Mastorakis' JMA. */
+        private static final double DEFAULT_JMA_PHASE = 50;
+        /** Smoothing power of {@code JMA(x, n)}. */
+        private static final double DEFAULT_JMA_POWER = 2;
+
         static void register(FunctionRegistry functions) {
 
             // --- data fields -------------------------------------------------
@@ -653,6 +675,12 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             reg(functions, "KAMA", "x,n,n", (args, s) -> new KAMAIndicator(indicator(args, 0), period(args, 1),
                     period(args, 2), period(args, 2)));
             reg(functions, "VWMA", "x,n", (args, s) -> new VWMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "JMA", "x,n", (args, s) -> new JMAIndicator(indicator(args, 0), period(args, 1),
+                    DEFAULT_JMA_PHASE, DEFAULT_JMA_POWER));
+            reg(functions, "JMA", "x,n,k,k", (args, s) -> new JMAIndicator(indicator(args, 0), period(args, 1),
+                    args.get(2).number().doubleValue(), args.get(3).number().doubleValue()));
+            reg(functions, "KiJunV2", "x,x,n",
+                    (args, s) -> new KiJunV2Indicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
 
             // --- NSTRDIND "Library of Technical Analysis Indicators" name aliases ---
             // Doc abbreviations that are valid identifiers and do not collide are exposed
@@ -713,6 +741,10 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             reg(functions, "UlcerIndex", "x,n",
                     (args, s) -> new UlcerIndexIndicator(indicator(args, 0), period(args, 1)));
             reg(functions, "Fisher", "x,n", (args, s) -> new FisherIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "NetMomentum", "x,n,k", (args, s) -> new NetMomentumIndicator(indicator(args, 0),
+                    period(args, 1), args.get(2).number().doubleValue()));
+            reg(functions, "NetMomentum", "x,n,k,k", (args, s) -> new NetMomentumIndicator(indicator(args, 0),
+                    period(args, 1), args.get(2).number().doubleValue(), args.get(3).number().doubleValue()));
             reg(functions, "MACD", "x", (args, s) -> new MACDIndicator(indicator(args, 0)));
             reg(functions, "MACD", "x,n,n",
                     (args, s) -> new MACDIndicator(indicator(args, 0), period(args, 1), period(args, 2)));
@@ -720,6 +752,10 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                     (args, s) -> new EMAIndicator(new MACDIndicator(indicator(args, 0)), period(args, 1)));
             reg(functions, "MACDSignal", "x,n,n,n", (args, s) -> new EMAIndicator(
                     new MACDIndicator(indicator(args, 0), period(args, 2), period(args, 3)), period(args, 1)));
+            reg(functions, "MACDHist", "x", (args, s) -> macdHistogram(args, DEFAULT_MACD_SIGNAL, 12, 26));
+            reg(functions, "MACDHist", "x,n", (args, s) -> macdHistogram(args, period(args, 1), 12, 26));
+            reg(functions, "MACDHist", "x,n,n,n",
+                    (args, s) -> macdHistogram(args, period(args, 1), period(args, 2), period(args, 3)));
             reg(functions, "PPO", "x", (args, s) -> new PPOIndicator(indicator(args, 0)));
             reg(functions, "PPO", "x,n,n",
                     (args, s) -> new PPOIndicator(indicator(args, 0), period(args, 1), period(args, 2)));
@@ -733,6 +769,19 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
             reg(functions, "BollingerBandWidth", "x,n,k",
                     (args, s) -> new BollingerBandWidthIndicator(bollingerUpper(args), bollingerMiddle(args),
                             bollingerLower(args)));
+            reg(functions, "BollingerMiddle", "x,n", (args, s) -> bollingerMiddle(args));
+            reg(functions, "BollingerPercentB", "x,n",
+                    (args, s) -> new PercentBIndicator(indicator(args, 0), period(args, 1), DEFAULT_BOLLINGER_K));
+            reg(functions, "BollingerPercentB", "x,n,k", (args, s) -> new PercentBIndicator(indicator(args, 0),
+                    period(args, 1), args.get(2).number().doubleValue()));
+            reg(functions, "KeltnerUpper", "x,n,k", (args, s) -> new KeltnerChannelUpperIndicator(keltnerMiddle(args),
+                    args.get(2).number().doubleValue(), period(args, 1)));
+            reg(functions, "KeltnerUpper", "x,n,n,k", (args, s) -> new KeltnerChannelUpperIndicator(keltnerMiddle(args),
+                    args.get(3).number().doubleValue(), period(args, 2)));
+            reg(functions, "KeltnerLower", "x,n,k", (args, s) -> new KeltnerChannelLowerIndicator(keltnerMiddle(args),
+                    args.get(2).number().doubleValue(), period(args, 1)));
+            reg(functions, "KeltnerLower", "x,n,n,k", (args, s) -> new KeltnerChannelLowerIndicator(keltnerMiddle(args),
+                    args.get(3).number().doubleValue(), period(args, 2)));
             reg(functions, "DonchianUpper", "n", (args, s) -> new DonchianChannelUpperIndicator(s, period(args, 0)));
             reg(functions, "DonchianLower", "n", (args, s) -> new DonchianChannelLowerIndicator(s, period(args, 0)));
             reg(functions, "DonchianMiddle", "n", (args, s) -> new DonchianChannelMiddleIndicator(s, period(args, 0)));
@@ -801,6 +850,32 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.X_INTERCEPT));
             reg(functions, "XYRegressionStdError", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.STD_ERROR));
+
+            // --- two-series statistics (NSTRDIND: Correlation / Covariance) ----
+            reg(functions, "Covariance", "x,x,n",
+                    (args, s) -> new CovarianceIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "Correlation", "x,x,n", (args, s) -> new CorrelationCoefficientIndicator(indicator(args, 0),
+                    indicator(args, 1), period(args, 2)));
+            reg(functions, "CorrelationCoefficient", "x,x,n", (args,
+                    s) -> new CorrelationCoefficientIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+            reg(functions, "PearsonCorrelation", "x,x,n", (args,
+                    s) -> new PearsonCorrelationIndicator(indicator(args, 0), indicator(args, 1), period(args, 2)));
+        }
+
+        /**
+         * MACD histogram: the MACD line minus its signal line (EMA of the MACD line).
+         */
+        private static Indicator<Num> macdHistogram(List<ExpressionArgument> args, int signalBarCount,
+                int shortBarCount, int longBarCount) {
+            MACDIndicator macd = new MACDIndicator(indicator(args, 0), shortBarCount, longBarCount);
+            return BinaryOperationIndicator.difference(macd, new EMAIndicator(macd, signalBarCount));
+        }
+
+        /**
+         * Middle Keltner line: EMA of the (first) input series over the first period.
+         */
+        private static KeltnerChannelMiddleIndicator keltnerMiddle(List<ExpressionArgument> args) {
+            return new KeltnerChannelMiddleIndicator(indicator(args, 0), period(args, 1));
         }
 
         private static Indicator<Num> xyRegression(List<ExpressionArgument> args, BarSeries series,
@@ -939,7 +1014,7 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
         }
 
         private static Num multiplier(List<ExpressionArgument> args, BarSeries series) {
-            double k = args.size() > 2 ? args.get(2).number().doubleValue() : 2;
+            double k = args.size() > 2 ? args.get(2).number().doubleValue() : DEFAULT_BOLLINGER_K;
             return series.numFactory().numOf(k);
         }
 
