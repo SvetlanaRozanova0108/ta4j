@@ -17,6 +17,8 @@ import org.ta4j.core.num.Num;
 public class PPOIndicator extends CachedIndicator<Num> {
 
     private final Indicator<Num> indicator;
+    private final int shortBarCount;
+    private final int longBarCount;
     private final transient EMAIndicator shortTermEma;
     private final transient EMAIndicator longTermEma;
 
@@ -47,6 +49,8 @@ public class PPOIndicator extends CachedIndicator<Num> {
             throw new IllegalArgumentException("Long term barCount must be greater than short term barCount");
         }
         this.indicator = indicator;
+        this.shortBarCount = shortBarCount;
+        this.longBarCount = longBarCount;
         this.shortTermEma = new EMAIndicator(indicator, shortBarCount);
         this.longTermEma = new EMAIndicator(indicator, longBarCount);
     }

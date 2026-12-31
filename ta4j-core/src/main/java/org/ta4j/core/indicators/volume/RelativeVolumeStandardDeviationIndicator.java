@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.volume;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
 import org.ta4j.core.indicators.helpers.VolumeIndicator;
@@ -30,23 +31,35 @@ import static org.ta4j.core.num.NaN.NaN;
  */
 public class RelativeVolumeStandardDeviationIndicator extends CachedIndicator<Num> {
 
-    private final StandardDeviationIndicator volumeStandardDeviation;
-    private final SMAIndicator averageVolume;
-    private final VolumeIndicator volume;
+    private final Indicator<Num> volumeIndicator;
     private final int barCount;
+    private final transient StandardDeviationIndicator volumeStandardDeviation;
+    private final transient SMAIndicator averageVolume;
 
     /**
-     * Constructor.
+     * Constructor, using the volume of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public RelativeVolumeStandardDeviationIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new VolumeIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any volume source, i.e. the same deviation applied to
+     * another series.
+     *
+     * @param volumeIndicator the volume series
+     * @param barCount        the time frame
+     * @since 0.22.3
+     */
+    public RelativeVolumeStandardDeviationIndicator(Indicator<Num> volumeIndicator, int barCount) {
+        super(volumeIndicator);
         this.barCount = barCount;
-        this.volume = new VolumeIndicator(series);
-        this.averageVolume = new SMAIndicator(this.volume, barCount);
-        this.volumeStandardDeviation = new StandardDeviationIndicator(volume, barCount);
+        this.volumeIndicator = volumeIndicator;
+        this.averageVolume = new SMAIndicator(volumeIndicator, barCount);
+        this.volumeStandardDeviation = new StandardDeviationIndicator(volumeIndicator, barCount);
     }
 
     @Override
@@ -57,14 +70,16 @@ public class RelativeVolumeStandardDeviationIndicator extends CachedIndicator<Nu
         }
 
         // Calculate the relative volume standard deviation
-        return this.volume.getValue(index)
+        return this.volumeIndicator.getValue(index)
                 .minus(this.averageVolume.getValue(index))
                 .dividedBy(this.volumeStandardDeviation.getValue(index));
     }
 
     @Override
     public int getCountOfUnstableBars() {
-        return Math.max(averageVolume.getCountOfUnstableBars(), volumeStandardDeviation.getCountOfUnstableBars());
+        int averageUnstableBars = averageVolume.getCountOfUnstableBars();
+        int deviationUnstableBars = volumeStandardDeviation.getCountOfUnstableBars();
+        return Math.max(averageUnstableBars, deviationUnstableBars);
     }
 
     @Override

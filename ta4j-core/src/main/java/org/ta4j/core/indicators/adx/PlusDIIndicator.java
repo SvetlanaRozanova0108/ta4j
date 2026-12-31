@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.adx;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.ATRIndicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.averages.MMAIndicator;
@@ -24,22 +25,34 @@ import org.ta4j.core.num.Num;
 public class PlusDIIndicator extends CachedIndicator<Num> {
 
     private final int barCount;
-    private final ATRIndicator atrIndicator;
-    private final PlusDMIndicator plusDMIndicator;
-    private final MMAIndicator avgPlusDMIndicator;
+    private final Indicator<Num> atrIndicator;
+    private final Indicator<Num> plusDMIndicator;
+    private final transient MMAIndicator avgPlusDMIndicator;
 
     /**
-     * Constructor.
+     * Constructor, using the bar prices of the series.
      *
      * @param series   the bar series
-     * @param barCount the bar count for {@link #atrIndicator} and
-     *                 {@link #avgPlusDMIndicator}
+     * @param barCount the time frame
      */
     public PlusDIIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new ATRIndicator(series, barCount), new PlusDMIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any average true range and directional movement source, i.e.
+     * the same index calculated from another pair of series.
+     *
+     * @param atrIndicator    the smoothed true range series, i.e. an ATR
+     * @param plusDMIndicator the {@code +DM} series
+     * @param barCount        the time frame of the movement average
+     * @since 0.22.3
+     */
+    public PlusDIIndicator(Indicator<Num> atrIndicator, Indicator<Num> plusDMIndicator, int barCount) {
+        super(plusDMIndicator);
         this.barCount = barCount;
-        this.atrIndicator = new ATRIndicator(series, barCount);
-        this.plusDMIndicator = new PlusDMIndicator(series);
+        this.atrIndicator = atrIndicator;
+        this.plusDMIndicator = plusDMIndicator;
         this.avgPlusDMIndicator = new MMAIndicator(plusDMIndicator, barCount);
     }
 

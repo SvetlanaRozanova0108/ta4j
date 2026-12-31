@@ -5,6 +5,8 @@ package org.ta4j.core.indicators;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
 import static org.ta4j.core.num.NaN.NaN;
 
 import java.io.BufferedReader;
@@ -23,6 +25,8 @@ import org.ta4j.core.Bar;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.SqueezeProIndicator.SqueezeLevel;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -259,6 +263,29 @@ public class SqueezeProIndicatorTest extends AbstractIndicatorTest<Indicator<Num
         for (int i = unstableBars; i <= endIndex; i++) {
             assertThat(indicator.isInSqueeze(i)).isEqualTo(indicator.getSqueezeLevel(i) != SqueezeLevel.NONE);
         }
+    }
+
+    @Test
+    public void explicitClosePriceMatchesBarSeriesConstructor() {
+        BarSeries series = buildReferenceSeries();
+        var fromSeries = new SqueezeProIndicator(series, BAR_COUNT);
+        var fromClose = new SqueezeProIndicator(new ClosePriceIndicator(series), BAR_COUNT);
+
+        assertEquals(fromSeries.getCountOfUnstableBars(), fromClose.getCountOfUnstableBars());
+        assertIndicatorEquals(fromSeries, fromClose);
+        for (int i = fromClose.getCountOfUnstableBars(); i <= series.getEndIndex(); i++) {
+            assertEquals(fromSeries.getSqueezeLevel(i), fromClose.getSqueezeLevel(i));
+        }
+    }
+
+    @Test
+    public void explicitSourceIsUsedForTheMomentum() {
+        BarSeries series = buildReferenceSeries();
+        var fromClose = new SqueezeProIndicator(new ClosePriceIndicator(series), BAR_COUNT);
+        var fromHigh = new SqueezeProIndicator(new HighPriceIndicator(series), BAR_COUNT);
+
+        assertEquals(fromClose.getCountOfUnstableBars(), fromHigh.getCountOfUnstableBars());
+        assertIndicatorNotEquals(fromClose, fromHigh);
     }
 
     @Test

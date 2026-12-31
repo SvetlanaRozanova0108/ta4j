@@ -36,6 +36,20 @@ public class StochasticOscillatorKIndicator extends CachedIndicator<Num> {
     }
 
     /**
+     * Constructor with the {@link HighPriceIndicator} and {@link LowPriceIndicator}
+     * of the bar series of {@code indicator}, i.e. the stochastic is calculated for
+     * any price source against the highs and lows of its own series.
+     *
+     * @param indicator the {@link Indicator}
+     * @param barCount  the time frame
+     * @since 0.22.3
+     */
+    public StochasticOscillatorKIndicator(Indicator<Num> indicator, int barCount) {
+        this(indicator, barCount, new HighPriceIndicator(indicator.getBarSeries()),
+                new LowPriceIndicator(indicator.getBarSeries()));
+    }
+
+    /**
      * Constructor.
      *
      * @param indicator          the {@link Indicator}

@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.volume;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
@@ -19,22 +20,38 @@ import org.ta4j.core.num.Num;
  */
 public class IIIIndicator extends CachedIndicator<Num> {
 
-    private final ClosePriceIndicator closePriceIndicator;
-    private final HighPriceIndicator highPriceIndicator;
-    private final LowPriceIndicator lowPriceIndicator;
-    private final VolumeIndicator volumeIndicator;
+    private final Indicator<Num> highPriceIndicator;
+    private final Indicator<Num> lowPriceIndicator;
+    private final Indicator<Num> closePriceIndicator;
+    private final Indicator<Num> volumeIndicator;
 
     /**
-     * Constructor.
+     * Constructor, using the bar prices and the volume of the bar series.
      *
      * @param series the bar series
      */
     public IIIIndicator(BarSeries series) {
-        super(series);
-        this.closePriceIndicator = new ClosePriceIndicator(series);
-        this.highPriceIndicator = new HighPriceIndicator(series);
-        this.lowPriceIndicator = new LowPriceIndicator(series);
-        this.volumeIndicator = new VolumeIndicator(series);
+        this(new HighPriceIndicator(series), new LowPriceIndicator(series), new ClosePriceIndicator(series),
+                new VolumeIndicator(series));
+    }
+
+    /**
+     * Constructor with any high, low, close and volume source, i.e. the same index
+     * applied to another set of series.
+     *
+     * @param highPriceIndicator  the high series
+     * @param lowPriceIndicator   the low series
+     * @param closePriceIndicator the close series
+     * @param volumeIndicator     the volume series
+     * @since 0.22.3
+     */
+    public IIIIndicator(Indicator<Num> highPriceIndicator, Indicator<Num> lowPriceIndicator,
+            Indicator<Num> closePriceIndicator, Indicator<Num> volumeIndicator) {
+        super(closePriceIndicator);
+        this.closePriceIndicator = closePriceIndicator;
+        this.highPriceIndicator = highPriceIndicator;
+        this.lowPriceIndicator = lowPriceIndicator;
+        this.volumeIndicator = volumeIndicator;
     }
 
     @Override
@@ -56,6 +73,8 @@ public class IIIIndicator extends CachedIndicator<Num> {
 
     @Override
     public int getCountOfUnstableBars() {
-        return 0;
+        return Math.max(highPriceIndicator.getCountOfUnstableBars(), Math.max(
+                lowPriceIndicator.getCountOfUnstableBars(),
+                Math.max(closePriceIndicator.getCountOfUnstableBars(), volumeIndicator.getCountOfUnstableBars())));
     }
 }

@@ -120,6 +120,25 @@ public class TestUtils {
     }
 
     /**
+     * Verifies that an indicator survives a JSON round trip: the restored indicator
+     * has the same descriptor, the same count of unstable bars and the same values
+     * as the original one.
+     *
+     * @param indicator the indicator to serialize and restore from its own bar
+     *                  series
+     */
+    @SuppressWarnings("unchecked")
+    public static void assertJsonRoundTrip(Indicator<Num> indicator) {
+        BarSeries series = indicator.getBarSeries();
+        Indicator<Num> restored = (Indicator<Num>) Indicator.fromJson(series, indicator.toJson());
+
+        assertEquals("Descriptor differs after round trip", indicator.toDescriptor(), restored.toDescriptor());
+        assertEquals("Unstable bars differ after round trip", indicator.getCountOfUnstableBars(),
+                restored.getCountOfUnstableBars());
+        assertIndicatorEquals(indicator, restored);
+    }
+
+    /**
      * Verifies that two indicators have the same size and values to an offset
      *
      * @param expected indicator of expected values

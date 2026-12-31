@@ -6,9 +6,11 @@ package org.ta4j.core.indicators.volume;
 import static org.ta4j.core.num.NaN.NaN;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.DifferenceIndicator;
+import org.ta4j.core.indicators.helpers.VolumeIndicator;
 import org.ta4j.core.num.Num;
 
 /**
@@ -26,19 +28,36 @@ import org.ta4j.core.num.Num;
  *      Volume (TSV)</a>
  */
 public class TimeSegmentedVolumeIndicator extends CachedIndicator<Num> {
-    private final DifferenceIndicator closePriceDifference;
+
+    private final Indicator<Num> priceIndicator;
+    private final Indicator<Num> volumeIndicator;
+    private final transient DifferenceIndicator closePriceDifference;
     private final int barCount;
 
     /**
-     * Constructor.
+     * Constructor, using the close price and the volume of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public TimeSegmentedVolumeIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new ClosePriceIndicator(series), new VolumeIndicator(series), barCount);
+    }
 
-        this.closePriceDifference = new DifferenceIndicator(new ClosePriceIndicator(series));
+    /**
+     * Constructor with any price and volume source, i.e. the price change is taken
+     * from {@code priceIndicator} and weighted by {@code volumeIndicator}.
+     *
+     * @param priceIndicator  the series the change is taken from
+     * @param volumeIndicator the series the change is weighted by
+     * @param barCount        the time frame
+     * @since 0.22.3
+     */
+    public TimeSegmentedVolumeIndicator(Indicator<Num> priceIndicator, Indicator<Num> volumeIndicator, int barCount) {
+        super(priceIndicator);
+        this.priceIndicator = priceIndicator;
+        this.volumeIndicator = volumeIndicator;
+        this.closePriceDifference = new DifferenceIndicator(priceIndicator);
         this.barCount = barCount;
     }
 
@@ -55,7 +74,7 @@ public class TimeSegmentedVolumeIndicator extends CachedIndicator<Num> {
         int startIndex = Math.max(0, index - barCount + 1);
         for (int i = startIndex; i <= index; i++) {
             Num closePriceDifferenceValue = closePriceDifference.getValue(i);
-            Num currentVolume = getBarSeries().getBar(i).getVolume();
+            Num currentVolume = volumeIndicator.getValue(i);
 
             tsv = tsv.plus(closePriceDifferenceValue.multipliedBy(currentVolume));
         }
@@ -65,7 +84,9 @@ public class TimeSegmentedVolumeIndicator extends CachedIndicator<Num> {
 
     @Override
     public int getCountOfUnstableBars() {
-        return closePriceDifference.getCountOfUnstableBars() + barCount - 1;
+        int priceUnstableBars = closePriceDifference.getCountOfUnstableBars()
+                + volumeIndicator.getCountOfUnstableBars();
+        return priceUnstableBars + barCount - 1;
     }
 
     @Override

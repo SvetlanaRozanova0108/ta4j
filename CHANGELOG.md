@@ -1,6 +1,137 @@
 ## Unreleased
 
+### Added
+- **Expression DSL forms API**: added `ArgumentKind` (`x` series, `n` period, `k` number, `a` any) and
+  `FunctionSignature`, exposed through `ExpressionIndicator#getFunctionSignatures()`; `registerFunction(name, "x,n", fn)`
+  now registers a typed form (an overload of an existing function) instead of an arity range.
+- **Expression DSL explicit input series**: every supported constructor of a scanned indicator class is now registered,
+  so functions that previously read the series implicitly gained an explicit-input form while keeping the old one:
+  `ATR(n)`/`ATR(TR(), n)`, `DPO(n)`/`DPO(x, n)`, `KRI(n)`/`KRI(x, n)`, `AroonUp(n)`/`AroonUp(x, n)`,
+  `AroonDown(n)`/`AroonDown(x, n)`, `KeltnerChannelMiddle(n)`/`KeltnerChannelMiddle(x, n)`,
+  `StochasticRsi(n)`/`StochasticRsi(x, n)`, `ADX(n)`/`ADX(diPeriod, adxPeriod)`, `ChaikinOscillator()`/`ChaikinOscillator(n, n)`,
+  `AccelerationDeceleration()`/`AccelerationDeceleration(n, n)`, `PVO()`/`PVO(n)`/`PVO(n, n)`,
+  `MacdV()`/`MacdV(x)`/`MacdV(n, n)`/`MacdV(x, n, n)`, `AwesomeOscillator()`/`AwesomeOscillator(x)`/`AwesomeOscillator(x, n, n)`,
+  the `Ichimoku*` periods, `RecentFractalSwingHigh(n)`/`RecentFractalSwingLow(n)` and
+  `TrendLineResistance`/`TrendLineSupport` with `()`, `(n)`, `(n, n)` and a swing-indicator form.
+  Built-in functions gained the same overloads where a constructor exists: `KAMA`, `MACD`, `MACDSignal`, `PPO`,
+  `BollingerUpper`/`BollingerLower`/`BollingerBandWidth`, `Lag` and `SuperTrend`.
+- **Expression DSL signature guard**: `ExpressionFunctionSignatureTest` compiles every registered form against a real
+  series and compares the language with the golden snapshot `expression-function-signatures.txt`
+  (regenerate with `-Dexpression.signatures.update=true`).
+- **Explicit input series for CCI, Williams' R, RWI, Squeeze Pro, Stochastic K and Acceleration/Deceleration**: the
+  indicators gained `(Indicator<Num>, ...)` constructors, so the DSL now also accepts
+  `CCI(x, n)` (source instead of the typical price), `WilliamsR(x, n)`, `RWIHigh(x, n)`, `RWILow(x, n)` (the series
+  replacing the current bar high/low), `SqueezePro(x, n)` (momentum source), `StochasticOscillatorK(x, n)` and
+  `AccelerationDeceleration(x)` / `AccelerationDeceleration(x, n, n)` (source instead of the median price). The
+  existing period-only forms are unchanged and still use typical/close/high/low prices from the bar series.
+- **Explicit input series for the directional-movement, volume and price-structure families**: the
+  indicators gained `(Indicator<Num>, ...)` constructors (input series first, then periods) and the DSL registers them
+  as canonical forms: `TR(high, low, close)`, `ATR(high, low, close, n)`, `TypicalPrice(high, low, close)`,
+  `MedianPrice(high, low)`, `CloseLocationValue(high, low, close)`, `PlusDM(high, low)`, `MinusDM(high, low)`,
+  `PlusDI(atr, +DM, n)`, `MinusDI(atr, -DM, n)`, `DX(+DI, -DI)`, `ADX(+DI, -DI, n)`, `AroonOscillator(up, down)`,
+  `DonchianUpper(x, n)`, `DonchianLower(x, n)`, `DonchianMiddle(lower, upper)` (plus the `DonchianChannel*` twins),
+  `ChandelierExitLong(highestHigh, atr, k)`, `ChandelierExitShort(lowestLow, atr, k)`,
+  `Chop(trueRange, highestHigh, lowestLow, n, scaleTo)`, `MassIndex(high, low, emaPeriod, n)`,
+  `IntraDayMomentumIndex(open, close, n)`,
+  `IchimokuLine/TenkanSen/KijunSen(high, low, n)`, `IchimokuSenkouSpanA(conversion, base, offset)`,
+  `IchimokuSenkouSpanB(high, low, n, offset)`, `OBV(close, volume)`, `NVI(price, volume)`, `PVI(price, volume)`,
+  `PVO(x)`, `PVO(x, short, long)`, `ROCV(volume, n)`, `VWAP(price, volume, n)`, `MFI(price, volume, n)`,
+  `TimeSegmentedVolume(close, volume, n)`, `AccumulationDistribution(clv, volume)`,
+  `ChaikinMoneyFlow(clv, volume, n)`, `III(high, low, close, volume)` and, through the scanner,
+  `ChaikinOscillator(x, n, n)` / `RelativeVolumeStandardDeviation(volume, n)`. `SuperTrend`, its band indicators and
+  `ParabolicSar` still read bar prices directly from the series and are unchanged.
+- **Expression DSL second registration pass**: `BuiltinFunctions.registerExplicitInputForms` adds the forms that need
+  more than one input series after the reflective scan, which only derives forms with a single `Indicator` argument.
+- **Expression DSL functions for two-series statistics and parameterised indicators**: eleven new names, built from
+  existing indicator classes, close the remaining gaps of the inventory (phase P4):
+  `Covariance(x, y, n)`, `Correlation(x, y, n)` / `CorrelationCoefficient(x, y, n)` and
+  `PearsonCorrelation(x, y, n)` (`CorrelationCoefficientIndicator`, `CovarianceIndicator`,
+  `PearsonCorrelationIndicator`); `JMA(x, n)` / `JMA(x, n, phase, power)` (`JMAIndicator`, defaults phase 50 and
+  power 2); `KiJunV2(high, low, n)` (`KiJunV2Indicator`); `NetMomentum(x, n, pivot)` /
+  `NetMomentum(x, n, pivot, decay)` (`NetMomentumIndicator`, `decay` within (0, 1]); `BollingerPercentB(x, n[, k])`
+  (`PercentBIndicator`); `BollingerMiddle(x, n)` for `BollingerBandsMiddle(SMA(x, n))`; `KeltnerUpper(x, n[, atrPeriod], k)`
+  and `KeltnerLower(x, n[, atrPeriod], k)` (`KeltnerChannelUpperIndicator`/`KeltnerChannelLowerIndicator` around
+  `KeltnerChannelMiddleIndicator`); and the alias `MACDHist(x[, signal[, short, long]])` for
+  `Subtract(MACD(...), MACDSignal(...))` with the usual signal period 9.
+- `BoolAsNumberIndicator`: exposes an `Indicator<Boolean>` as a series of `Num` -- `true` is `1`, `false` is `0`
+  and a bar the signal cannot judge (an unstable bar or a missing value) is `-1`; the result is never `NaN` and the
+  wrapped indicator is reachable through `getBoolIndicator()`. `TRUE`, `FALSE` and `UNKNOWN` are public constants and
+  the single source of the encoding used by the expression language.
+- **Boolean signals in the expression DSL**: the reflective scan now registers `Indicator<Boolean>` classes too and
+  encodes their result with `BoolAsNumberIndicator`, so `BullishEngulfing()`, `BearishHarami()`, `ThreeInsideUp()`,
+  `ThreeInsideDown()`, `BullishMarubozu()`, `BearishMarubozu()`, `UpTrend([n])` and `DownTrend([n])` became usable
+  operands. Manual forms add the thresholds the scan cannot bind: `Doji(n, k)`, `Hammer([k, k])`,
+  `HangingMan([k, k])`, `InvertedHammer([k, k])`, `ShootingStar([k, k])`, `BullishKicker([k])`,
+  `BearishKicker([k])`, `DarkCloud([k])`, `Piercing([k])`, `MorningStar([k, k])`, `EveningStar([k, k])`,
+  `ThreeWhiteSoldiers(n, k)`, `ThreeBlackCrows(n, k)`, `BullishMarubozu(n, k, k, k)`,
+  `BearishMarubozu(n, k, k, k)`, `UpTrend(n, k)`, `DownTrend(n, k)`, `RenkoUp(price, size[, bricks])`,
+  `RenkoDown(...)` and `RenkoX(...)`, plus `CrossesAbove(x, y)` and `CrossesBelow(x, y)` for
+  `CrossIndicator`. The language grows to 307 names and 429 forms.
+
+### Breaking
+- **Three-valued logic in the expression DSL**: comparisons and logical functions now yield `1` for true, `0` for
+  false and `-1` when an operand is not a number (`NaN`), i.e. when the bar cannot be judged yet. Previously such a
+  bar compared to `0`. A literal `-1` is now read as "unknown" instead of "true" (every other non-zero number is
+  still true); `Not(-1)`, `And(1, -1)` and `Or(0, -1)` are `-1`, `And(0, -1)` is `0` and `Or(1, -1)` is `1`
+  (Kleene logic). Use the new `Mask(x)` to keep the classic 1/0 view, where unknown behaves like false, e.g. when a
+  condition is multiplied with a position size. The same encoding is what `BoolAsNumberIndicator` produces.
+- **Widened `WilliamsRIndicator` constructor parameters**: the four-argument constructor is now
+  `WilliamsRIndicator(Indicator<Num> close, int barCount, Indicator<Num> high, Indicator<Num> low)` instead of taking
+  `ClosePriceIndicator`/`HighPriceIndicator`/`LowPriceIndicator`. Existing code keeps compiling (the old arguments are
+  subtypes); only binaries compiled against the narrow signature need a rebuild.
+- **`ADXIndicator` is built from the two directional indicators**: the indicator now keeps "+DI"/"-DI" series
+  (`ADXIndicator(Indicator<Num> plusDI, Indicator<Num> minusDI, int adxBarCount)`) and its `diBarCount` field is gone,
+  so `ADX(x, n)` is deliberately not part of the expression language -- smooth a DX series with `MMA(DX(...), n)`.
+  The same applies to `DXIndicator(Indicator<Num> plusDI, Indicator<Num> minusDI)`,
+  `AroonOscillatorIndicator(Indicator<Num> up, Indicator<Num> down)` and
+  `DonchianChannelMiddleIndicator(Indicator<Num> lower, Indicator<Num> upper)`: their parameters were widened from the
+  concrete indicator types to `Indicator<Num>`, source-compatible but a rebuild is needed for binaries compiled against
+  the narrow signature.
+- **Descriptors of the classes whose period became a child**: `DXIndicator`, `ADXIndicator`,
+  `AroonOscillatorIndicator` and `DonchianChannelMiddleIndicator` no longer serialize a `barCount`/`diBarCount`
+  parameter -- the window is now carried by the `+DI`/`-DI`, `AroonUp`/`AroonDown` and
+  `DonchianChannelLower`/`DonchianChannelUpper` children. Their JSON and their `toString()` changed accordingly, and
+  old descriptors of `IIIIndicator`, `MoneyFlowIndexIndicator`, `AccumulationDistributionIndicator`,
+  `ChaikinMoneyFlowIndicator`, `RelativeVolumeStandardDeviationIndicator` and the `Ichimoku*` indicators are matched to
+  the constructor positionally, so a hand-written descriptor must list children in constructor order
+  (high, low, close, volume / price, volume).
+- **`AroonOscillatorIndicator#getAroonUpIndicator()` and `#getAroonDownIndicator()`** now return `Indicator<Num>`
+  instead of `AroonUpIndicator`/`AroonDownIndicator`.
+- **Unstable-bar counts now follow their sources**: `TRIndicator`, `TypicalPriceIndicator`,
+  `CloseLocationValueIndicator`, `MedianPriceIndicator`, `OnBalanceVolumeIndicator`, `NVIIndicator` and
+  `PVIIndicator` report the maximum of their input series instead of `0`, `PlusDMIndicator`/`MinusDMIndicator` report
+  that maximum plus one, and `ROCVIndicator`, `AccumulationDistributionIndicator` and `ChaikinMoneyFlowIndicator`
+  include the warm-up of the injected series. For indicators built from plain bar prices the numbers are unchanged.
+
+### Changed
+- **`AccelerationDecelerationIndicator` serialization is now faithful**: the price source and both periods
+  (`barCountSma1`, `barCountSma2`) are recorded as fields while the awesome oscillator and its smoothing SMA are
+  `transient` derived caches, so `Indicator#toJson` / `Indicator#fromJson` restore the same indicator instead of
+  silently rebuilding it from the default 5/34 periods.
+- **Expression DSL validation checks argument roles**: `validate()` now rejects calls whose arguments do not match any
+  registered form (e.g. `MACD(Close, 9)`, `SMA(Close, RSI(Close, 14))`) and lists all forms of the function; when only
+  the concrete input type is wrong, the error names the type that is required (`ATR(x, n)` needs a `TRIndicator`).
+  Resolution order within one arity is now derived from the parameter types only (most specific input first), so the
+  registered language no longer depends on the unspecified order of `Class#getConstructors()`.
+- **`MedianPriceIndicator`, `TRIndicator`, `TypicalPriceIndicator` and `CloseLocationValueIndicator` compute from
+  indicator sources** (high/low/close, with the bar series as fallback) instead of reading `Bar` objects, so an
+  explicit-input instance also works on a derived series.
+- **`ChaikinMoneyFlowIndicator` sums CLV-times-volume itself** rather than going through `RunningTotalIndicator`, so
+  the volume window no longer depends on a mutable fast path; the unstable count is unchanged.
+- **`PPOIndicator` serialization is now faithful**: both periods (`shortBarCount`, `longBarCount`) are recorded as
+  fields while the two EMAs are `transient` derived caches, so `PPO` and `PVO` restore with their own time frames
+  instead of the default 12/26.
+- **`AroonUpIndicator` and `AroonDownIndicator` mark their rolling extreme as `transient`**: the derived
+  `HighestValueIndicator`/`LowestValueIndicator` is no longer serialized as a child, so a round trip no longer wraps
+  the extreme window around itself.
+- **`IntraDayMomentumIndexIndicator` keeps its open and close series**: the two smoothing `SMAIndicator`s became
+  `transient` caches and the real body is `close - open` of the injected series, so the descriptor lists an
+  `OpenPrice`/`ClosePrice` child pair instead of the two moving averages.
+
 ### Fixed
+- **`ChopIndicator` no longer throws `NumberFormatException` below its unstable count**: with `DecimalNum` the
+  base-10 log of the not yet available true-range sum was converted through `NumFactory#numOf(double)`; unstable
+  indexes now return `NaN` like the other indicators.
 - **Publish-release manual dispatch inputs**: `publish-release.yml` now reads `workflow_dispatch` metadata from event inputs so manual reruns correctly receive `releaseVersion`/`releaseCommit`.
 
 ## 0.22.2 (2026-02-15)

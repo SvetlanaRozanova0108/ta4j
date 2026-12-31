@@ -3,8 +3,8 @@
  */
 package org.ta4j.core.indicators.helpers;
 
-import org.ta4j.core.Bar;
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.Num;
 
@@ -19,20 +19,39 @@ import static org.ta4j.core.num.NaN.NaN;
  */
 public class TRIndicator extends CachedIndicator<Num> {
 
+    private final Indicator<Num> highPrice;
+    private final Indicator<Num> lowPrice;
+    private final Indicator<Num> closePrice;
+
     /**
-     * Constructor.
+     * Constructor, using the bar prices of the series.
      *
      * @param series the bar series
      */
     public TRIndicator(BarSeries series) {
-        super(series);
+        this(new HighPriceIndicator(series), new LowPriceIndicator(series), new ClosePriceIndicator(series));
+    }
+
+    /**
+     * Constructor with any high, low and close source, i.e. the same true range
+     * calculated from another set of series.
+     *
+     * @param highPrice  the high series
+     * @param lowPrice   the low series
+     * @param closePrice the close series, the previous value of which is used
+     * @since 0.22.3
+     */
+    public TRIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice, Indicator<Num> closePrice) {
+        super(closePrice);
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
+        this.closePrice = closePrice;
     }
 
     @Override
     protected Num calculate(int index) {
-        Bar bar = getBarSeries().getBar(index);
-        Num high = bar.getHighPrice();
-        Num low = bar.getLowPrice();
+        Num high = highPrice.getValue(index);
+        Num low = lowPrice.getValue(index);
         if (Num.isNaNOrNull(high) || Num.isNaNOrNull(low)) {
             return NaN;
         }
@@ -42,7 +61,7 @@ public class TRIndicator extends CachedIndicator<Num> {
             return hl.abs();
         }
 
-        Num previousClose = getBarSeries().getBar(index - 1).getClosePrice();
+        Num previousClose = closePrice.getValue(index - 1);
         if (Num.isNaNOrNull(previousClose)) {
             return NaN;
         }
@@ -52,9 +71,10 @@ public class TRIndicator extends CachedIndicator<Num> {
 
     }
 
-    /** @return {@code 0} */
+    /** @return the unstable count of the slowest of the three sources */
     @Override
     public int getCountOfUnstableBars() {
-        return 0;
+        return Math.max(highPrice.getCountOfUnstableBars(),
+                Math.max(lowPrice.getCountOfUnstableBars(), closePrice.getCountOfUnstableBars()));
     }
 }

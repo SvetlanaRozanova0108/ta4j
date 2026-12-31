@@ -69,7 +69,7 @@ public class SqueezeProIndicator extends CachedIndicator<Num> {
      * @param barCount the time frame
      */
     public SqueezeProIndicator(BarSeries series, int barCount) {
-        this(series, barCount, 2, 1, 1.5, 2);
+        this(new ClosePriceIndicator(series), barCount);
     }
 
     /**
@@ -84,13 +84,46 @@ public class SqueezeProIndicator extends CachedIndicator<Num> {
      */
     public SqueezeProIndicator(BarSeries series, int barCount, double bollingerBandK, double keltnerShiftFactorHigh,
             double keltnerShiftFactorMid, double keltnerShiftFactorLow) {
-        super(series);
+        this(new ClosePriceIndicator(series), barCount, bollingerBandK, keltnerShiftFactorHigh, keltnerShiftFactorMid,
+                keltnerShiftFactorLow);
+    }
+
+    /**
+     * Constructor with default parameters and any price source instead of the close
+     * price. The squeeze state still uses the highs, lows and true range of the bar
+     * series of {@code closePrice}.
+     *
+     * @param closePrice the price series the momentum is calculated from
+     * @param barCount   the time frame
+     * @since 0.22.3
+     */
+    public SqueezeProIndicator(Indicator<Num> closePrice, int barCount) {
+        this(closePrice, barCount, 2, 1, 1.5, 2);
+    }
+
+    /**
+     * Constructor with custom parameters and any price source instead of the close
+     * price.
+     *
+     * @param closePrice             the price series the momentum is calculated
+     *                               from
+     * @param barCount               the time frame
+     * @param bollingerBandK         the Bollinger Band multiplier
+     * @param keltnerShiftFactorHigh the Keltner Channel high band multiplier
+     * @param keltnerShiftFactorMid  the Keltner Channel middle band multiplier
+     * @param keltnerShiftFactorLow  the Keltner Channel low band multiplier
+     * @since 0.22.3
+     */
+    public SqueezeProIndicator(Indicator<Num> closePrice, int barCount, double bollingerBandK,
+            double keltnerShiftFactorHigh, double keltnerShiftFactorMid, double keltnerShiftFactorLow) {
+        super(closePrice);
+        BarSeries series = closePrice.getBarSeries();
 
         this.bollingerBandK = series.numFactory().numOf(bollingerBandK);
         this.keltnerShiftFactorHigh = series.numFactory().numOf(keltnerShiftFactorHigh);
         this.keltnerShiftFactorMid = series.numFactory().numOf(keltnerShiftFactorMid);
         this.keltnerShiftFactorLow = series.numFactory().numOf(keltnerShiftFactorLow);
-        this.closePrice = new ClosePriceIndicator(series);
+        this.closePrice = closePrice;
         this.priceSma = new SMAIndicator(closePrice, barCount);
         this.priceStdDev = new StandardDeviationIndicator(closePrice, barCount);
         this.trueRangeSma = new SMAIndicator(new TRIndicator(series), barCount);

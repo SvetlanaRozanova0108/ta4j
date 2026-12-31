@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.ichimoku;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.NaN;
 import org.ta4j.core.num.Num;
@@ -18,16 +19,16 @@ import org.ta4j.core.num.Num;
 public class IchimokuSenkouSpanAIndicator extends CachedIndicator<Num> {
 
     /** The Tenkan-sen indicator. */
-    private final IchimokuTenkanSenIndicator conversionLine;
+    private final Indicator<Num> conversionLine;
 
     /** The Kijun-sen indicator. */
-    private final IchimokuKijunSenIndicator baseLine;
+    private final Indicator<Num> baseLine;
 
     /** The cloud offset. */
     private final int offset;
 
     /**
-     * Constructor with {@code offset} = 26.
+     * Constructor, using the prices of the bar series.
      *
      * @param series the bar series
      */
@@ -36,12 +37,11 @@ public class IchimokuSenkouSpanAIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Constructor.
+     * Constructor, using the prices of the bar series.
      *
      * @param series                 the bar series
-     * @param barCountConversionLine the time frame for the conversion line (usually
-     *                               9)
-     * @param barCountBaseLine       the time frame for the base line (usually 26)
+     * @param barCountConversionLine the time frame of the conversion line
+     * @param barCountBaseLine       the time frame of the base line
      */
     public IchimokuSenkouSpanAIndicator(BarSeries series, int barCountConversionLine, int barCountBaseLine) {
         this(series, new IchimokuTenkanSenIndicator(series, barCountConversionLine),
@@ -49,16 +49,29 @@ public class IchimokuSenkouSpanAIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Constructor.
+     * Constructor with explicit Ichimoku lines.
      *
      * @param series         the bar series
      * @param conversionLine the conversion line
      * @param baseLine       the base line
-     * @param offset         kumo cloud displacement (offset) forward in time
+     * @param offset         the number of bars the span is displaced by
      */
     public IchimokuSenkouSpanAIndicator(BarSeries series, IchimokuTenkanSenIndicator conversionLine,
             IchimokuKijunSenIndicator baseLine, int offset) {
-        super(series);
+        this(conversionLine, baseLine, offset);
+    }
+
+    /**
+     * Constructor with any Ichimoku line source, i.e. the same span calculated from
+     * another pair of series.
+     *
+     * @param conversionLine the conversion line series
+     * @param baseLine       the base line series
+     * @param offset         the number of bars the span is displaced by
+     * @since 0.22.3
+     */
+    public IchimokuSenkouSpanAIndicator(Indicator<Num> conversionLine, Indicator<Num> baseLine, int offset) {
+        super(conversionLine);
         this.conversionLine = conversionLine;
         this.baseLine = baseLine;
         this.offset = offset;
@@ -66,7 +79,6 @@ public class IchimokuSenkouSpanAIndicator extends CachedIndicator<Num> {
 
     @Override
     protected Num calculate(int index) {
-        // at index=7 we need index=3 when offset=5
         int spanIndex = index - offset + 1;
         if (spanIndex >= getBarSeries().getBeginIndex()) {
             return conversionLine.getValue(spanIndex)

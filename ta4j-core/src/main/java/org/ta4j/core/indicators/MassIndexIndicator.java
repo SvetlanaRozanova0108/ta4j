@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.averages.EMAIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
@@ -19,22 +20,39 @@ import org.ta4j.core.num.Num;
  */
 public class MassIndexIndicator extends CachedIndicator<Num> {
 
+    private final Indicator<Num> highPrice;
+    private final Indicator<Num> lowPrice;
     private final transient EMAIndicator singleEma;
     private final transient EMAIndicator doubleEma;
     private final int emaBarCount;
     private final int barCount;
 
     /**
-     * Constructor.
+     * Constructor, using the high and low prices of the bar series.
      *
      * @param series      the bar series
-     * @param emaBarCount the time frame for EMAs (usually 9)
-     * @param barCount    the time frame
+     * @param emaBarCount the time frame of the two exponential averages
+     * @param barCount    the time frame of the sum
      */
     public MassIndexIndicator(BarSeries series, int emaBarCount, int barCount) {
-        super(series);
-        final var highLowDifferential = BinaryOperationIndicator.difference(new HighPriceIndicator(series),
-                new LowPriceIndicator(series));
+        this(new HighPriceIndicator(series), new LowPriceIndicator(series), emaBarCount, barCount);
+    }
+
+    /**
+     * Constructor with any high and low source, i.e. the same index calculated from
+     * another pair of series.
+     *
+     * @param highPrice   the high series
+     * @param lowPrice    the low series
+     * @param emaBarCount the time frame of the two exponential averages
+     * @param barCount    the time frame of the sum
+     * @since 0.22.3
+     */
+    public MassIndexIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice, int emaBarCount, int barCount) {
+        super(highPrice);
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
+        final var highLowDifferential = BinaryOperationIndicator.difference(highPrice, lowPrice);
         this.emaBarCount = emaBarCount;
         this.barCount = barCount;
         this.singleEma = new EMAIndicator(highLowDifferential, emaBarCount);

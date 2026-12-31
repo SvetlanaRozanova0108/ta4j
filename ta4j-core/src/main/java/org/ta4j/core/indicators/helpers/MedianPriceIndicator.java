@@ -3,8 +3,8 @@
  */
 package org.ta4j.core.indicators.helpers;
 
-import org.ta4j.core.Bar;
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.Num;
 
@@ -20,24 +20,40 @@ import org.ta4j.core.num.Num;
  */
 public class MedianPriceIndicator extends CachedIndicator<Num> {
 
+    private final Indicator<Num> highPrice;
+    private final Indicator<Num> lowPrice;
+
     /**
-     * Constructor.
+     * Constructor, using the high and low prices of the bar series.
      *
      * @param series the bar series
      */
     public MedianPriceIndicator(BarSeries series) {
-        super(series);
+        this(new HighPriceIndicator(series), new LowPriceIndicator(series));
+    }
+
+    /**
+     * Constructor with any high and low source, i.e. the same average calculated
+     * from another pair of series.
+     *
+     * @param highPrice the high series
+     * @param lowPrice  the low series
+     * @since 0.22.3
+     */
+    public MedianPriceIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice) {
+        super(highPrice);
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
     }
 
     @Override
     protected Num calculate(int index) {
-        final Bar bar = getBarSeries().getBar(index);
-        return bar.getHighPrice().plus(bar.getLowPrice()).dividedBy(getBarSeries().numFactory().two());
+        return highPrice.getValue(index).plus(lowPrice.getValue(index)).dividedBy(getBarSeries().numFactory().two());
     }
 
-    /** @return {@code 0} */
+    /** @return the unstable count of the slowest of the two sources */
     @Override
     public int getCountOfUnstableBars() {
-        return 0;
+        return Math.max(highPrice.getCountOfUnstableBars(), lowPrice.getCountOfUnstableBars());
     }
 }

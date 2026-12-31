@@ -6,12 +6,18 @@ package org.ta4j.core.indicators;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.ta4j.core.TestUtils.assertIndicatorEquals;
+import static org.ta4j.core.TestUtils.assertIndicatorNotEquals;
+import static org.ta4j.core.TestUtils.assertJsonRoundTrip;
 import static org.ta4j.core.TestUtils.assertNumEquals;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.ta4j.core.BarSeries;
 import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.OpenPriceIndicator;
 import org.ta4j.core.mocks.MockBarSeriesBuilder;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
@@ -82,6 +88,35 @@ public class IntraDayMomentumIndexIndicatorTest extends AbstractIndicatorTest<In
         assertEquals(4, new IntraDayMomentumIndexIndicator(mockBarSeries, 5).getCountOfUnstableBars());
         assertEquals(0, new IntraDayMomentumIndexIndicator(mockBarSeries, 1).getCountOfUnstableBars());
         assertEquals(2, new IntraDayMomentumIndexIndicator(mockBarSeries, 3).getCountOfUnstableBars());
+    }
+
+    /**
+     * Builds a small series with distinct open, high, low, close and volume values.
+     */
+    private BarSeries explicitBars() {
+        BarSeries bars = new MockBarSeriesBuilder().withNumFactory(numFactory).build();
+        double[][] values = { { 10, 12, 8, 11, 100 }, { 11, 14, 9, 10, 120 }, { 13, 15, 11, 14, 90 },
+                { 12, 16, 10, 11, 150 }, { 15, 18, 13, 17, 110 }, { 17, 19, 14, 15, 130 }, { 16, 20, 12, 18, 160 },
+                { 18, 21, 15, 16, 140 } };
+        for (double[] v : values) {
+            bars.barBuilder().openPrice(v[0]).highPrice(v[1]).lowPrice(v[2]).closePrice(v[3]).volume(v[4]).add();
+        }
+        return bars;
+    }
+
+    @Test
+    public void testExplicitOpenCloseSources() {
+        BarSeries bars = explicitBars();
+        IntraDayMomentumIndexIndicator fromBars = new IntraDayMomentumIndexIndicator(bars, 3);
+        IntraDayMomentumIndexIndicator explicit = new IntraDayMomentumIndexIndicator(new OpenPriceIndicator(bars),
+                new ClosePriceIndicator(bars), 3);
+        assertIndicatorEquals(fromBars, explicit);
+        assertEquals(fromBars.getCountOfUnstableBars(), explicit.getCountOfUnstableBars());
+        // the real body is close - open, so a different close series changes the
+        // momentum
+        assertIndicatorNotEquals(fromBars,
+                new IntraDayMomentumIndexIndicator(new OpenPriceIndicator(bars), new LowPriceIndicator(bars), 3));
+        assertJsonRoundTrip(explicit);
     }
 
 }

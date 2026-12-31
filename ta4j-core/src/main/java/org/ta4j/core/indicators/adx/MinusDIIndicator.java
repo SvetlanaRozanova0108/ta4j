@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.adx;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.ATRIndicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.indicators.averages.MMAIndicator;
@@ -24,22 +25,34 @@ import org.ta4j.core.num.Num;
 public class MinusDIIndicator extends CachedIndicator<Num> {
 
     private final int barCount;
-    private final ATRIndicator atrIndicator;
-    private final MinusDMIndicator minusDMIndicator;
-    private final MMAIndicator avgMinusDMIndicator;
+    private final Indicator<Num> atrIndicator;
+    private final Indicator<Num> minusDMIndicator;
+    private final transient MMAIndicator avgMinusDMIndicator;
 
     /**
-     * Constructor.
+     * Constructor, using the bar prices of the series.
      *
      * @param series   the bar series
-     * @param barCount the bar count for {@link #atrIndicator} and
-     *                 {@link #avgMinusDMIndicator}
+     * @param barCount the time frame
      */
     public MinusDIIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new ATRIndicator(series, barCount), new MinusDMIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any average true range and directional movement source, i.e.
+     * the same index calculated from another pair of series.
+     *
+     * @param atrIndicator     the smoothed true range series, i.e. an ATR
+     * @param minusDMIndicator the {@code -DM} series
+     * @param barCount         the time frame of the movement average
+     * @since 0.22.3
+     */
+    public MinusDIIndicator(Indicator<Num> atrIndicator, Indicator<Num> minusDMIndicator, int barCount) {
+        super(minusDMIndicator);
         this.barCount = barCount;
-        this.atrIndicator = new ATRIndicator(series, barCount);
-        this.minusDMIndicator = new MinusDMIndicator(series);
+        this.atrIndicator = atrIndicator;
+        this.minusDMIndicator = minusDMIndicator;
         this.avgMinusDMIndicator = new MMAIndicator(minusDMIndicator, barCount);
     }
 

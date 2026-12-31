@@ -4,6 +4,7 @@
 package org.ta4j.core.indicators.aroon;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.CachedIndicator;
 import org.ta4j.core.num.Num;
 
@@ -16,21 +17,31 @@ import org.ta4j.core.num.Num;
  */
 public class AroonOscillatorIndicator extends CachedIndicator<Num> {
 
-    private final int barCount;
-    private final AroonUpIndicator aroonUpIndicator;
-    private final AroonDownIndicator aroonDownIndicator;
+    private final Indicator<Num> aroonUpIndicator;
+    private final Indicator<Num> aroonDownIndicator;
 
     /**
-     * Constructor.
+     * Constructor, using the high and low prices of the bar series.
      *
      * @param series   the bar series
      * @param barCount the number of periods used for the indicators
      */
     public AroonOscillatorIndicator(BarSeries series, int barCount) {
-        super(series);
-        this.barCount = barCount;
-        this.aroonUpIndicator = new AroonUpIndicator(series, barCount);
-        this.aroonDownIndicator = new AroonDownIndicator(series, barCount);
+        this(new AroonUpIndicator(series, barCount), new AroonDownIndicator(series, barCount));
+    }
+
+    /**
+     * Constructor with any Aroon Up and Aroon Down source, i.e. the same oscillator
+     * calculated from another pair of series.
+     *
+     * @param aroonUpIndicator   the Aroon Up series
+     * @param aroonDownIndicator the Aroon Down series
+     * @since 0.22.3
+     */
+    public AroonOscillatorIndicator(Indicator<Num> aroonUpIndicator, Indicator<Num> aroonDownIndicator) {
+        super(aroonUpIndicator);
+        this.aroonUpIndicator = aroonUpIndicator;
+        this.aroonDownIndicator = aroonDownIndicator;
     }
 
     @Override
@@ -45,16 +56,16 @@ public class AroonOscillatorIndicator extends CachedIndicator<Num> {
 
     @Override
     public String toString() {
-        return getClass().getSimpleName() + " barCount: " + barCount;
+        return getClass().getSimpleName();
     }
 
     /** @return the {@link #aroonUpIndicator} */
-    public AroonUpIndicator getAroonUpIndicator() {
+    public Indicator<Num> getAroonUpIndicator() {
         return aroonUpIndicator;
     }
 
     /** @return the {@link #aroonDownIndicator} */
-    public AroonDownIndicator getAroonDownIndicator() {
+    public Indicator<Num> getAroonDownIndicator() {
         return aroonDownIndicator;
     }
 

@@ -6,8 +6,10 @@ package org.ta4j.core.indicators;
 import static org.ta4j.core.num.NaN.NaN;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
 import org.ta4j.core.indicators.averages.SMAIndicator;
-import org.ta4j.core.indicators.candles.RealBodyIndicator;
+import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
+import org.ta4j.core.indicators.helpers.OpenPriceIndicator;
 import org.ta4j.core.indicators.numeric.BinaryOperationIndicator;
 import org.ta4j.core.indicators.numeric.UnaryOperationIndicator;
 import org.ta4j.core.num.Num;
@@ -22,10 +24,13 @@ import org.ta4j.core.num.Num;
  * </p>
  */
 public class IntraDayMomentumIndexIndicator extends CachedIndicator<Num> {
-    private final SMAIndicator averageCloseOpenDiff;
-    private final SMAIndicator averageOpenCloseDiff;
+    private final Indicator<Num> openPriceIndicator;
+    private final Indicator<Num> closePriceIndicator;
 
     private final int barCount;
+
+    private final transient SMAIndicator averageCloseOpenDiff;
+    private final transient SMAIndicator averageOpenCloseDiff;
 
     /**
      * Constructor.
@@ -34,20 +39,52 @@ public class IntraDayMomentumIndexIndicator extends CachedIndicator<Num> {
      * @param barCount the time frame
      */
     public IntraDayMomentumIndexIndicator(final BarSeries series, final int barCount) {
-        super(series);
+        this(new OpenPriceIndicator(series), new ClosePriceIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any open and close price series, i.e. the real body is
+     * {@code closePrice - openPrice}.
+     *
+     * @param openPriceIndicator  the open price series
+     * @param closePriceIndicator the close price series
+     * @param barCount            the time frame
+     * @since 0.22.3
+     */
+    public IntraDayMomentumIndexIndicator(final Indicator<Num> openPriceIndicator,
+            final Indicator<Num> closePriceIndicator, final int barCount) {
+        super(closePriceIndicator);
+
+        this.openPriceIndicator = openPriceIndicator;
+        this.closePriceIndicator = closePriceIndicator;
+        this.barCount = barCount;
 
         // Calculate the real body of the bars (close - open)
-        final var realBody = new RealBodyIndicator(series);
+        final Indicator<Num> realBody = BinaryOperationIndicator.difference(closePriceIndicator, openPriceIndicator);
 
         // Transform the real body into close-open and open-close differences
-        final var closeOpenDiff = BinaryOperationIndicator.max(realBody, 0);
-        final var openCloseDiff = UnaryOperationIndicator.abs(BinaryOperationIndicator.min(realBody, 0));
+        final Indicator<Num> closeOpenDiff = BinaryOperationIndicator.max(realBody, 0);
+        final Indicator<Num> openCloseDiff = UnaryOperationIndicator.abs(BinaryOperationIndicator.min(realBody, 0));
 
         // Calculate the SMA of the differences
         this.averageCloseOpenDiff = new SMAIndicator(closeOpenDiff, barCount);
         this.averageOpenCloseDiff = new SMAIndicator(openCloseDiff, barCount);
+    }
 
-        this.barCount = barCount;
+    /**
+     * @return the open price series the real body is calculated from
+     * @since 0.22.3
+     */
+    public Indicator<Num> getOpenPriceIndicator() {
+        return openPriceIndicator;
+    }
+
+    /**
+     * @return the close price series the real body is calculated from
+     * @since 0.22.3
+     */
+    public Indicator<Num> getClosePriceIndicator() {
+        return closePriceIndicator;
     }
 
     @Override

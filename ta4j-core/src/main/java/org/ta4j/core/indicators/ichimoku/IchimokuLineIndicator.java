@@ -21,22 +21,47 @@ import org.ta4j.core.num.Num;
  */
 public class IchimokuLineIndicator extends CachedIndicator<Num> {
 
+    /** The high prices the period high is taken from. */
+    private final Indicator<Num> highPrice;
+
+    /** The low prices the period low is taken from. */
+    private final Indicator<Num> lowPrice;
+
+    /** The time frame of the two period extremes. */
+    private final int barCount;
+
     /** The period high. */
-    private final Indicator<Num> periodHigh;
+    private final transient Indicator<Num> periodHigh;
 
     /** The period low. */
-    private final Indicator<Num> periodLow;
+    private final transient Indicator<Num> periodLow;
 
     /**
-     * Constructor.
+     * Constructor, using the high and low prices of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public IchimokuLineIndicator(BarSeries series, int barCount) {
-        super(series);
-        this.periodHigh = new HighestValueIndicator(new HighPriceIndicator(series), barCount);
-        this.periodLow = new LowestValueIndicator(new LowPriceIndicator(series), barCount);
+        this(new HighPriceIndicator(series), new LowPriceIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor with any high and low source, i.e. the same line calculated from
+     * another pair of series.
+     *
+     * @param highPrice the high series
+     * @param lowPrice  the low series
+     * @param barCount  the time frame
+     * @since 0.22.3
+     */
+    public IchimokuLineIndicator(Indicator<Num> highPrice, Indicator<Num> lowPrice, int barCount) {
+        super(highPrice);
+        this.highPrice = highPrice;
+        this.lowPrice = lowPrice;
+        this.barCount = barCount;
+        this.periodHigh = new HighestValueIndicator(highPrice, barCount);
+        this.periodLow = new LowestValueIndicator(lowPrice, barCount);
     }
 
     @Override

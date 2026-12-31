@@ -4,6 +4,8 @@
 package org.ta4j.core.indicators;
 
 import org.ta4j.core.BarSeries;
+import org.ta4j.core.Indicator;
+import org.ta4j.core.indicators.helpers.LowPriceIndicator;
 import org.ta4j.core.num.NaN;
 import org.ta4j.core.num.Num;
 
@@ -16,16 +18,31 @@ import org.ta4j.core.num.Num;
  */
 public class RWILowIndicator extends CachedIndicator<Num> {
 
+    private final Indicator<Num> lowPriceIndicator;
     private final int barCount;
 
     /**
-     * Constructor.
+     * Constructor, using the {@link LowPriceIndicator} of the bar series.
      *
      * @param series   the bar series
      * @param barCount the time frame
      */
     public RWILowIndicator(BarSeries series, int barCount) {
-        super(series);
+        this(new LowPriceIndicator(series), barCount);
+    }
+
+    /**
+     * Constructor, using any price source as the current low. The classic random
+     * walk index uses the bar lows, any other series applies the same calculation
+     * to it; the high of the look-back window is always taken from the bar series.
+     *
+     * @param lowPriceIndicator the series used as the current low
+     * @param barCount          the time frame
+     * @since 0.22.3
+     */
+    public RWILowIndicator(Indicator<Num> lowPriceIndicator, int barCount) {
+        super(lowPriceIndicator);
+        this.lowPriceIndicator = lowPriceIndicator;
         this.barCount = barCount;
     }
 
@@ -45,12 +62,12 @@ public class RWILowIndicator extends CachedIndicator<Num> {
 
     @Override
     public int getCountOfUnstableBars() {
-        return barCount;
+        return Math.max(barCount, lowPriceIndicator.getCountOfUnstableBars());
     }
 
     private Num calcRWIHFor(final int index, final int n) {
         BarSeries series = getBarSeries();
-        Num low = series.getBar(index).getLowPrice();
+        Num low = lowPriceIndicator.getValue(index);
         Num highN = series.getBar(index + 1 - n).getHighPrice();
         Num atrN = new ATRIndicator(series, n).getValue(index);
         Num sqrtN = series.numFactory().numOf(n).sqrt();
