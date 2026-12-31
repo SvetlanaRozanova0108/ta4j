@@ -340,3 +340,6 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 ### 3 аргумента (11): `XYRegressionR(x, y, n)`, `XYRegressionRSquared`, `XYRegressionSlope`, `XYRegressionIntercept`, `XYRegressionXIntercept`, `XYRegressionStdError`, `DMA(x, n1, n2)`, `EDMA`, `SGMA`, `VIDYA`, `RAVI(x, n1, n2)`
 
 Машиночитаемый список в рантайме: `ExpressionIndicator.getFunctionNames()`.
+
+Известные расхождения реестра с каноном «входной ряд — первый параметр» и план закрытия пробелов по
+индикаторам — в `docs/proposed/expression-indicator-series-parameter-inventory.md`.
