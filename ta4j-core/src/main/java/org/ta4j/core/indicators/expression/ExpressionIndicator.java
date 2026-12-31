@@ -96,23 +96,24 @@ import org.ta4j.core.num.Num;
  * {@code =}, {@code !=}) or logic operator ({@code And}, {@code Or},
  * {@code Not}) is {@code 1} (true) or {@code 0} (false); any non-zero value is
  * considered true. Arithmetic is available through the named functions
- * {@code Add}, {@code Subtract}, {@code Multiply}, {@code Divide},
- * {@code Min}, {@code Max}, {@code Abs}, {@code Sqrt}, {@code Ln},
- * {@code Log}, {@code Exp}, {@code Pow}, {@code Neg}.
+ * {@code Add}, {@code Subtract}, {@code Multiply}, {@code Divide}, {@code Min},
+ * {@code Max}, {@code Abs}, {@code Sqrt}, {@code Ln}, {@code Log}, {@code Exp},
+ * {@code Pow}, {@code Neg}.
  *
  * <p>
- * Nesting depth is unlimited. New functions (wrapping any custom indicator)
- * can be added via {@link #registerFunction(String, int, int,
- * ExpressionFunction)}.
+ * Nesting depth is unlimited. Most functions have several forms (overloads),
+ * e.g. {@code ATR(n)} uses the bars of the series while {@code ATR(x, n)}
+ * applies the same calculation to the series {@code x};
+ * {@link #getFunctionSignatures()} lists all of them. New functions (wrapping
+ * any custom indicator) can be added via
+ * {@link #registerFunction(String, int, int, ExpressionFunction)} or
+ * {@link #registerFunction(String, String, ExpressionFunction)}.
  *
- * @see <a href=
- *      "https://en.wikipedia.org/wiki/S-expression">S-expression</a>
+ * @see <a href= "https://en.wikipedia.org/wiki/S-expression">S-expression</a>
  */
 public class ExpressionIndicator extends CachedIndicator<Num> {
 
-    /**
-     * Registry entry: declared arity and the function implementation.
-     */
+    /** All function forms, indexed by (case-insensitive) name. */
     private static final FunctionRegistry REGISTRY = new FunctionRegistry();
 
     static {
@@ -144,8 +145,8 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
      *                   {@code "SMA(RSI(AVG(High, Low), rsiPeriod), smaPeriod)"}
      * @param parameters map of parameter name to numeric value; may be empty but
      *                   not null
-     * @throws ExpressionValidationException if the expression or the parameters
-     *                                       are invalid
+     * @throws ExpressionValidationException if the expression or the parameters are
+     *                                       invalid
      */
     public ExpressionIndicator(BarSeries series, String expression, Map<String, Number> parameters) {
         super(series);
@@ -155,10 +156,14 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Validates the syntax of an expression, the arity of every call and that
-     * every identifier is a known nullary function or a key of the parameters
-     * map. Full argument type checks happen when an
-     * {@link ExpressionIndicator} is compiled against a real series.
+     * Validates the syntax of an expression, the arity and the argument kinds of
+     * every call and that every identifier is a known nullary function or a key of
+     * the parameters map. A call is rejected when none of the registered forms of
+     * its function matches it, e.g. {@code MACD(Close, 9)} fails because
+     * {@code MACD} has the forms {@code MACD(x)} and {@code MACD(x, n, n)}. Only
+     * the runtime type of an argument (which concrete indicator a nested call
+     * built) is checked later, when an {@link ExpressionIndicator} is compiled
+     * against a real series.
      *
      * @param expression the expression string
      * @param parameters the parameters map (may be empty)
@@ -170,13 +175,17 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
     }
 
     /**
-     * Registers a new function for all {@code ExpressionIndicator} instances.
+     * Registers a new function for all {@code ExpressionIndicator} instances,
+     * accepting anything at every argument position. Every argument of a function
+     * registered this way is read through {@link ExpressionArgument#indicator()} or
+     * {@link ExpressionArgument#positiveInt()}.
      *
      * @param name     the function name (case-insensitive), e.g. {@code "MyInd"}
      * @param minArgs  the minimum number of arguments
      * @param maxArgs  the maximum number of arguments
      * @param function the factory building the indicator for one call
-     * @throws IllegalArgumentException if the name is already taken
+     * @throws IllegalArgumentException if the name already has a form that accepts
+     *                                  everything this registration would accept
      */
     public static void registerFunction(String name, int minArgs, int maxArgs, ExpressionFunction function) {
         if (name == null || name.isBlank()) {
@@ -185,15 +194,44 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
         if (function == null || minArgs < 0 || maxArgs < minArgs) {
             throw new IllegalArgumentException("invalid function registration for '" + name + "'");
         }
-        REGISTRY.register(name, minArgs, maxArgs, function);
+        REGISTRY.register(name, FunctionRegistry.Variant.any(minArgs, maxArgs, function));
+    }
+
+    /**
+     * Registers a new function with typed argument positions, e.g.
+     * {@code registerFunction("MyAverage", "x,n", ...)} only accepts
+     * {@code MyAverage(<series>, <period>)} while
+     * {@code registerFunction(name, "n", ...)} only accepts a period and therefore
+     * takes its input series from the bar series of the expression. Several calls
+     * with the same name register the overloads of one function.
+     *
+     * @param name     the function name (case-insensitive), e.g. {@code "MyInd"}
+     * @param kinds    the argument kinds, one token per position: {@code x}
+     *                 indicator, {@code n} period, {@code k} number, {@code a} any
+     *                 (see {@link ArgumentKind#parse(String)}); {@code ""} declares
+     *                 a form without arguments
+     * @param function the factory building the indicator for one call
+     * @throws IllegalArgumentException if the kinds are null, unknown, or the name
+     *                                  already has a form accepting the same
+     *                                  arguments
+     * @since 0.22.3
+     */
+    public static void registerFunction(String name, String kinds, ExpressionFunction function) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("function name must not be blank");
+        }
+        if (function == null || kinds == null) {
+            throw new IllegalArgumentException("invalid function registration for '" + name + "'");
+        }
+        REGISTRY.register(name, FunctionRegistry.Variant.of(kinds, function));
     }
 
     /**
      * Reflectively scans additional packages (recursively) for indicator classes
      * with canonical constructor signatures and registers them as functions,
      * without overwriting existing names. The default package
-     * {@code org.ta4j.core.indicators} is already scanned once at startup; use
-     * this method for indicator classes in your own packages.
+     * {@code org.ta4j.core.indicators} is already scanned once at startup; use this
+     * method for indicator classes in your own packages.
      *
      * @param packages the packages to scan
      * @return the number of newly registered functions
@@ -205,6 +243,17 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
     /** @return all currently registered function names */
     public static Set<String> getFunctionNames() {
         return REGISTRY.names();
+    }
+
+    /**
+     * @return every registered function form, sorted by name and then by arity,
+     *         e.g. {@code MACD(x)}, {@code MACD(x, n, n)}; {@code x} is a series,
+     *         {@code n} a positive integer constant, {@code k} a number and
+     *         {@code a} any argument (see {@link ArgumentKind})
+     * @since 0.22.3
+     */
+    public static List<FunctionSignature> getFunctionSignatures() {
+        return REGISTRY.signatures();
     }
 
     /** @return the original expression string */
@@ -253,7 +302,7 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                 return;
             }
             ExpressionParser.CallNode call = (ExpressionParser.CallNode) node;
-            requireFunction(call);
+            requireForm(call);
             for (ExpressionParser.Node arg : call.args) {
                 validate(arg);
             }
@@ -270,50 +319,83 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
                 return resolveNameToIndicator(name);
             }
             ExpressionParser.CallNode call = (ExpressionParser.CallNode) node;
-            requireFunction(call);
+            requireForm(call);
             List<ExpressionArgument> args = new ArrayList<>(call.args.size());
             for (ExpressionParser.Node arg : call.args) {
                 if (arg instanceof ExpressionParser.NumberNode number) {
                     args.add(ExpressionArgument.ofConstant(series.numFactory().numOf(number.value), series));
                 } else if (arg instanceof ExpressionParser.NameNode name && isParameterReference(name)) {
-                    args.add(ExpressionArgument.ofConstant(
-                            series.numFactory().numOf(findParameter(name.name)), series));
+                    args.add(
+                            ExpressionArgument.ofConstant(series.numFactory().numOf(findParameter(name.name)), series));
                 } else {
                     args.add(ExpressionArgument.ofIndicator(compile(arg)));
                 }
             }
-            FunctionRegistry.Entry builtin = REGISTRY.get(call.name);
-            try {
-                return builtin.function().apply(args, series);
-            } catch (ExpressionValidationException e) {
-                throw new ExpressionValidationException(
-                        e.getMessage() + " [in call to '" + call.name + "']", call.namePosition);
-            } catch (IllegalArgumentException e) {
-                throw new ExpressionValidationException(
-                        e.getMessage() + " [in call to '" + call.name + "']", call.namePosition);
+            // the concrete argument values may select a more specific form than the
+            // one the syntactic check accepted (e.g. an RSIIndicator argument)
+            FunctionRegistry.Group group = REGISTRY.get(call.name);
+            FunctionRegistry.Variant resolved = group.resolve(args);
+            if (resolved == null) {
+                String hint = group.explainMismatch(args);
+                throw new ExpressionValidationException(noFormMessage(call, group) + (hint == null ? "" : " - " + hint),
+                        call.namePosition);
             }
+            return build(resolved, args, call.name, call.namePosition);
         }
 
-        private FunctionRegistry.Entry requireFunction(ExpressionParser.CallNode call) {
-            FunctionRegistry.Entry builtin = REGISTRY.get(call.name);
-            if (builtin == null) {
+        /**
+         * Checks the name, the arity and the argument kinds of a call without a bar
+         * series.
+         */
+        private void requireForm(ExpressionParser.CallNode call) {
+            FunctionRegistry.Group group = REGISTRY.get(call.name);
+            if (group == null) {
                 throw new ExpressionValidationException("unknown function '" + call.name + "'", call.namePosition);
             }
             int count = call.args.size();
-            if (count < builtin.minArgs() || count > builtin.maxArgs()) {
-                throw new ExpressionValidationException("function '" + call.name + "' expects "
-                        + (builtin.minArgs() == builtin.maxArgs() ? builtin.minArgs()
-                                : "between " + builtin.minArgs() + " and " + builtin.maxArgs())
-                        + " argument(s) but got " + count, call.namePosition);
+            if (count < group.minArgs() || count > group.maxArgs()) {
+                throw new ExpressionValidationException("function '" + call.name + "' expects " + describeArity(group)
+                        + " argument(s) but got " + count + " (forms: " + group.describeForms() + ")",
+                        call.namePosition);
             }
-            return builtin;
+            List<Boolean> numbers = argumentShapes(call.args);
+            for (FunctionRegistry.Variant variant : group.variants()) {
+                if (variant.acceptsShape(count, numbers)) {
+                    return;
+                }
+            }
+            throw new ExpressionValidationException(noFormMessage(call, group), call.namePosition);
+        }
+
+        /** One flag per argument: true for a numeric constant, false for a series. */
+        private List<Boolean> argumentShapes(List<ExpressionParser.Node> args) {
+            List<Boolean> numbers = new ArrayList<>(args.size());
+            for (ExpressionParser.Node arg : args) {
+                numbers.add(arg instanceof ExpressionParser.NumberNode
+                        || (arg instanceof ExpressionParser.NameNode name && isParameterReference(name)));
+            }
+            return numbers;
+        }
+
+        private static String describeArity(FunctionRegistry.Group group) {
+            int minArgs = group.minArgs();
+            int maxArgs = group.maxArgs();
+            if (maxArgs == FunctionSignature.UNBOUNDED) {
+                return "at least " + minArgs;
+            }
+            return minArgs == maxArgs ? String.valueOf(minArgs) : "between " + minArgs + " and " + maxArgs;
+        }
+
+        private static String noFormMessage(ExpressionParser.CallNode call, FunctionRegistry.Group group) {
+            return "function '" + call.name + "' has no form for these arguments (forms: " + group.describeForms()
+                    + ", where x is a series, n a positive integer, k a number" + " and a any argument)";
         }
 
         /** Validates a bare name: nullary function or parameter. */
         private void resolveName(ExpressionParser.NameNode name) {
-            FunctionRegistry.Entry builtin = REGISTRY.get(name.name);
-            if (builtin != null) {
-                if (builtin.maxArgs() > 0 && findParameter(name.name) == null) {
+            FunctionRegistry.Group group = REGISTRY.get(name.name);
+            if (group != null) {
+                if (group.resolve(List.of()) == null && findParameter(name.name) == null) {
                     throw new ExpressionValidationException(
                             "function '" + name.name + "' requires arguments (write it as '" + name.name
                                     + "(...)') or define a parameter named '" + name.name + "'",
@@ -327,26 +409,30 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
         }
 
         private Indicator<Num> resolveNameToIndicator(ExpressionParser.NameNode name) {
-            FunctionRegistry.Entry builtin = REGISTRY.get(name.name);
-            if (builtin != null && builtin.minArgs() == 0 && builtin.maxArgs() == 0) {
-                return buildNullary(builtin, name);
+            FunctionRegistry.Group group = REGISTRY.get(name.name);
+            if (group != null) {
+                FunctionRegistry.Variant nullary = group.resolve(List.of());
+                if (nullary != null) {
+                    return build(nullary, List.of(), name.name, name.position);
+                }
             }
             Number parameter = findParameter(name.name);
             if (parameter != null) {
                 return new ConstantIndicator<>(series, series.numFactory().numOf(parameter));
             }
-            if (builtin != null) {
+            if (group != null) {
                 throw new ExpressionValidationException(
                         "function '" + name.name + "' requires arguments but none were given", name.position);
             }
             throw new ExpressionValidationException("unknown identifier '" + name.name + "'", name.position);
         }
 
-        private Indicator<Num> buildNullary(FunctionRegistry.Entry builtin, ExpressionParser.NameNode name) {
+        private Indicator<Num> build(FunctionRegistry.Variant form, List<ExpressionArgument> args, String name,
+                int position) {
             try {
-                return builtin.function().apply(List.of(), series);
-            } catch (IllegalArgumentException e) {
-                throw new ExpressionValidationException(e.getMessage() + " [in '" + name.name + "']", name.position);
+                return form.function().apply(args, series);
+            } catch (ExpressionValidationException | IllegalArgumentException e) {
+                throw new ExpressionValidationException(e.getMessage() + " [in call to '" + name + "']", position);
             }
         }
 
@@ -450,257 +536,258 @@ public class ExpressionIndicator extends CachedIndicator<Num> {
      */
     private static final class BuiltinFunctions {
 
-        private static final int UNBOUNDED = Integer.MAX_VALUE;
-
-        static void register(FunctionRegistry registry) {
-            FunctionRegistry functions = registry;
+        static void register(FunctionRegistry functions) {
 
             // --- data fields -------------------------------------------------
-            reg(functions, "High", 0, 0, (args, s) -> new HighPriceIndicator(s));
-            reg(functions, "Low", 0, 0, (args, s) -> new LowPriceIndicator(s));
-            reg(functions, "Open", 0, 0, (args, s) -> new OpenPriceIndicator(s));
-            reg(functions, "Close", 0, 0, (args, s) -> new ClosePriceIndicator(s));
-            reg(functions, "Volume", 0, 0, (args, s) -> new VolumeIndicator(s));
-            reg(functions, "Amount", 0, 0, (args, s) -> new AmountIndicator(s));
-            reg(functions, "TypicalPrice", 0, 0, (args, s) -> new TypicalPriceIndicator(s));
-            reg(functions, "MedianPrice", 0, 0, (args, s) -> new MedianPriceIndicator(s));
+            reg(functions, "High", "", (args, s) -> new HighPriceIndicator(s));
+            reg(functions, "Low", "", (args, s) -> new LowPriceIndicator(s));
+            reg(functions, "Open", "", (args, s) -> new OpenPriceIndicator(s));
+            reg(functions, "Close", "", (args, s) -> new ClosePriceIndicator(s));
+            reg(functions, "Volume", "", (args, s) -> new VolumeIndicator(s));
+            reg(functions, "Amount", "", (args, s) -> new AmountIndicator(s));
+            reg(functions, "TypicalPrice", "", (args, s) -> new TypicalPriceIndicator(s));
+            reg(functions, "MedianPrice", "", (args, s) -> new MedianPriceIndicator(s));
 
             // --- arithmetic --------------------------------------------------
-            reg(functions, "Add", 2, UNBOUNDED, (args, s) -> fold(args, BinaryOperationIndicator::sum));
-            reg(functions, "Subtract", 2, 2,
+            regVarArgs(functions, "Add", "a,a", (args, s) -> fold(args, BinaryOperationIndicator::sum));
+            reg(functions, "Subtract", "x,x",
                     (args, s) -> BinaryOperationIndicator.difference(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "Multiply", 2, UNBOUNDED, (args, s) -> fold(args, BinaryOperationIndicator::product));
-            reg(functions, "Divide", 2, 2,
+            regVarArgs(functions, "Multiply", "a,a", (args, s) -> fold(args, BinaryOperationIndicator::product));
+            reg(functions, "Divide", "x,x",
                     (args, s) -> BinaryOperationIndicator.quotient(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "Min", 2, UNBOUNDED, (args, s) -> fold(args, BinaryOperationIndicator::min));
-            reg(functions, "Max", 2, UNBOUNDED, (args, s) -> fold(args, BinaryOperationIndicator::max));
-            reg(functions, "Avg", 2, UNBOUNDED, (args, s) -> new AverageIndicator(
-                    args.stream().map(ExpressionArgument::indicator).toList()));
-            reg(functions, "Abs", 1, 1, (args, s) -> UnaryOperationIndicator.abs(indicator(args, 0)));
-            reg(functions, "Sqrt", 1, 1, (args, s) -> UnaryOperationIndicator.sqrt(indicator(args, 0)));
-            reg(functions, "Ln", 1, 1, (args, s) -> UnaryOperationIndicator.log(indicator(args, 0)));
-            reg(functions, "Neg", 1, 1, (args, s) -> new Map1Indicator(indicator(args, 0), v -> -v));
-            reg(functions, "Exp", 1, 1, (args, s) -> new Map1Indicator(indicator(args, 0), Math::exp));
-            reg(functions, "Log", 1, 1, (args, s) -> new Map1Indicator(indicator(args, 0), Math::log10));
-            reg(functions, "Pow", 2, 2, (args, s) -> {
+            regVarArgs(functions, "Min", "a,a", (args, s) -> fold(args, BinaryOperationIndicator::min));
+            regVarArgs(functions, "Max", "a,a", (args, s) -> fold(args, BinaryOperationIndicator::max));
+            regVarArgs(functions, "Avg", "a,a",
+                    (args, s) -> new AverageIndicator(args.stream().map(ExpressionArgument::indicator).toList()));
+            reg(functions, "Abs", "x", (args, s) -> UnaryOperationIndicator.abs(indicator(args, 0)));
+            reg(functions, "Sqrt", "x", (args, s) -> UnaryOperationIndicator.sqrt(indicator(args, 0)));
+            reg(functions, "Ln", "x", (args, s) -> UnaryOperationIndicator.log(indicator(args, 0)));
+            reg(functions, "Neg", "x", (args, s) -> new Map1Indicator(indicator(args, 0), v -> -v));
+            reg(functions, "Exp", "x", (args, s) -> new Map1Indicator(indicator(args, 0), Math::exp));
+            reg(functions, "Log", "x", (args, s) -> new Map1Indicator(indicator(args, 0), Math::log10));
+            reg(functions, "Pow", "x,n", (args, s) -> {
                 int exponent = period(args, 1);
                 return UnaryOperationIndicator.pow(indicator(args, 0), exponent);
             });
-            reg(functions, "Modulo", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a % b));
+            reg(functions, "Modulo", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a % b));
 
             // --- comparisons (yield 1/0) -------------------------------------
-            reg(functions, ">", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a > b ? 1 : 0));
-            reg(functions, "Greater", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a > b ? 1 : 0));
-            reg(functions, "GreaterThan", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0),
-                    indicator(args, 1), (a, b) -> a > b ? 1 : 0));
-            reg(functions, ">=", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "GreaterOrEqual", 2, 2,
+            reg(functions, ">", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
+            reg(functions, "Greater", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
+            reg(functions, "GreaterThan", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
+            reg(functions, ">=", "x,x",
                     (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "<", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a < b ? 1 : 0));
-            reg(functions, "Less", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a < b ? 1 : 0));
-            reg(functions, "LessThan", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a < b ? 1 : 0));
-            reg(functions, "<=", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "LessOrEqual", 2, 2,
+            reg(functions, "GreaterOrEqual", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
+            reg(functions, "<", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
+            reg(functions, "Less", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
+            reg(functions, "LessThan", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
+            reg(functions, "<=", "x,x",
                     (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "=", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a == b ? 1 : 0));
-            reg(functions, "Equal", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a == b ? 1 : 0));
-            reg(functions, "!=", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a != b ? 1 : 0));
-            reg(functions, "NotEqual", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a != b ? 1 : 0));
+            reg(functions, "LessOrEqual", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
+            reg(functions, "=", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
+            reg(functions, "Equal", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
+            reg(functions, "!=", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
+            reg(functions, "NotEqual", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
 
             // --- logic (non-zero == true, yield 1/0) --------------------------
-            reg(functions, "And", 2, UNBOUNDED, (args, s) -> foldTruth(args, (a, b) -> a && b));
-            reg(functions, "Or", 2, UNBOUNDED, (args, s) -> foldTruth(args, (a, b) -> a || b));
-            reg(functions, "Not", 1, 1, (args, s) -> new Map1Indicator(indicator(args, 0), v -> v == 0 ? 1 : 0));
+            regVarArgs(functions, "And", "a,a", (args, s) -> foldTruth(args, (a, b) -> a && b));
+            regVarArgs(functions, "Or", "a,a", (args, s) -> foldTruth(args, (a, b) -> a || b));
+            reg(functions, "Not", "x", (args, s) -> new Map1Indicator(indicator(args, 0), v -> v == 0 ? 1 : 0));
 
             // --- moving averages ----------------------------------------------
-            reg(functions, "SMA", 2, 2, (args, s) -> new SMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "EMA", 2, 2, (args, s) -> new EMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "WMA", 2, 2, (args, s) -> new WMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "HMA", 2, 2, (args, s) -> new HMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "DEMA", 2, 2, (args, s) -> new DoubleEMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "TEMA", 2, 2, (args, s) -> new TripleEMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "ZLEMA", 2, 2, (args, s) -> new ZLEMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "TMA", 2, 2, (args, s) -> new TMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "SMMA", 2, 2, (args, s) -> new SMMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "KAMA", 1, 3, (args, s) -> switch (args.size()) {
-            case 1 -> new KAMAIndicator(indicator(args, 0));
-            case 2 -> new KAMAIndicator(indicator(args, 0), period(args, 1), period(args, 1), period(args, 1));
-            default -> new KAMAIndicator(indicator(args, 0), period(args, 1), period(args, 2), period(args, 2));
-            });
-            reg(functions, "VWMA", 2, 2, (args, s) -> new VWMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "SMA", "x,n", (args, s) -> new SMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "EMA", "x,n", (args, s) -> new EMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "WMA", "x,n", (args, s) -> new WMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "HMA", "x,n", (args, s) -> new HMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "DEMA", "x,n", (args, s) -> new DoubleEMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "TEMA", "x,n", (args, s) -> new TripleEMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "ZLEMA", "x,n", (args, s) -> new ZLEMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "TMA", "x,n", (args, s) -> new TMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "SMMA", "x,n", (args, s) -> new SMMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "KAMA", "x", (args, s) -> new KAMAIndicator(indicator(args, 0)));
+            reg(functions, "KAMA", "x,n", (args, s) -> new KAMAIndicator(indicator(args, 0), period(args, 1),
+                    period(args, 1), period(args, 1)));
+            reg(functions, "KAMA", "x,n,n", (args, s) -> new KAMAIndicator(indicator(args, 0), period(args, 1),
+                    period(args, 2), period(args, 2)));
+            reg(functions, "VWMA", "x,n", (args, s) -> new VWMAIndicator(indicator(args, 0), period(args, 1)));
 
             // --- NSTRDIND "Library of Technical Analysis Indicators" name aliases ---
             // Doc abbreviations that are valid identifiers and do not collide are exposed
             // verbatim. "MovAvg" stands for the doc's "Avg" (simple moving average) because
-            // the bare token "Avg" is already the arithmetic mean above. Doc names containing
+            // the bare token "Avg" is already the arithmetic mean above. Doc names
+            // containing
             // '%' or spaces (Stoch%K, MACD Signal, BB %B) are not valid tokens and keep the
             // ta4j identifiers instead.
-            reg(functions, "MovAvg", 2, 2, (args, s) -> new SMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "ExpAvg", 2, 2, (args, s) -> new EMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "LinWgtAvg", 2, 2, (args, s) -> new WMAIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "VolWgtAvg", 2, 2, (args, s) -> new VWMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "MovAvg", "x,n", (args, s) -> new SMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "ExpAvg", "x,n", (args, s) -> new EMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "LinWgtAvg", "x,n", (args, s) -> new WMAIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "VolWgtAvg", "x,n", (args, s) -> new VWMAIndicator(indicator(args, 0), period(args, 1)));
 
-            // --- NSTRDIND operator-function forms: single-name token, operands in parens ---
+            // --- NSTRDIND operator-function forms: single-name token, operands in parens
+            // ---
             // The operator is ONE identifier token whose name encodes the operation
             // (e.g. "A>B"), and its two operands go in the parentheses:
-            //   A>B(Close, SMA(Close, 10))  ->  Close > SMA(Close, 10)
-            // The lexer already reads such a token as a single word (its characters are valid
-            // identifier characters); it is matched as an ordinary function name, so the whole
-            // language stays functional (no infix parser). Logic stays And/Or/Not (a word like
-            // "and" cannot carry operands in this style because identifiers contain no spaces).
-            reg(functions, "A>B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a > b ? 1 : 0));
-            reg(functions, "A>=B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a >= b ? 1 : 0));
-            reg(functions, "A<B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a < b ? 1 : 0));
-            reg(functions, "A<=B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a <= b ? 1 : 0));
-            reg(functions, "A=B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a == b ? 1 : 0));
-            reg(functions, "A!=B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a != b ? 1 : 0));
-            reg(functions, "A<>B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a != b ? 1 : 0));
-            reg(functions, "A+B", 2, 2,
+            // A>B(Close, SMA(Close, 10)) -> Close > SMA(Close, 10)
+            // The lexer already reads such a token as a single word (its characters are
+            // valid
+            // identifier characters); it is matched as an ordinary function name, so the
+            // whole
+            // language stays functional (no infix parser). Logic stays And/Or/Not (a word
+            // like
+            // "and" cannot carry operands in this style because identifiers contain no
+            // spaces).
+            reg(functions, "A>B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a > b ? 1 : 0));
+            reg(functions, "A>=B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a >= b ? 1 : 0));
+            reg(functions, "A<B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a < b ? 1 : 0));
+            reg(functions, "A<=B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a <= b ? 1 : 0));
+            reg(functions, "A=B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a == b ? 1 : 0));
+            reg(functions, "A!=B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
+            reg(functions, "A<>B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a != b ? 1 : 0));
+            reg(functions, "A+B", "x,x",
                     (args, s) -> BinaryOperationIndicator.sum(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "A-B", 2, 2,
+            reg(functions, "A-B", "x,x",
                     (args, s) -> BinaryOperationIndicator.difference(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "A*B", 2, 2,
+            reg(functions, "A*B", "x,x",
                     (args, s) -> BinaryOperationIndicator.product(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "A/B", 2, 2,
+            reg(functions, "A/B", "x,x",
                     (args, s) -> BinaryOperationIndicator.quotient(indicator(args, 0), indicator(args, 1)));
-            reg(functions, "A%B", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
-                    (a, b) -> a % b));
+            reg(functions, "A%B", "x,x",
+                    (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1), (a, b) -> a % b));
 
             // --- oscillators / channels ----------------------------------------
-            reg(functions, "RSI", 2, 2, (args, s) -> new RSIIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "CMO", 2, 2, (args, s) -> new CMOIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "ROC", 2, 2, (args, s) -> new ROCIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "Momentum", 2, 2, (args, s) -> BinaryOperationIndicator.difference(indicator(args, 0),
+            reg(functions, "RSI", "x,n", (args, s) -> new RSIIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "CMO", "x,n", (args, s) -> new CMOIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "ROC", "x,n", (args, s) -> new ROCIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "Momentum", "x,n", (args, s) -> BinaryOperationIndicator.difference(indicator(args, 0),
                     new PreviousValueIndicator(indicator(args, 0), period(args, 1))));
-            reg(functions, "UlcerIndex", 2, 2,
+            reg(functions, "UlcerIndex", "x,n",
                     (args, s) -> new UlcerIndexIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "Fisher", 2, 2, (args, s) -> new FisherIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "MACD", 1, 3, (args, s) -> switch (args.size()) {
-            case 1 -> new MACDIndicator(indicator(args, 0));
-            case 3 -> new MACDIndicator(indicator(args, 0), period(args, 1), period(args, 2));
-            default -> throw new ExpressionValidationException(
-                    "MACD expects (price) or (price, shortPeriod, longPeriod)");
-            });
-            reg(functions, "MACDSignal", 2, 4, (args, s) -> switch (args.size()) {
-            case 2 -> new EMAIndicator(new MACDIndicator(indicator(args, 0)), period(args, 1));
-            case 4 -> new EMAIndicator(
-                    new MACDIndicator(indicator(args, 0), period(args, 2), period(args, 3)), period(args, 1));
-            default -> throw new ExpressionValidationException(
-                    "MACDSignal expects (price, signalPeriod) or (price, signalPeriod, shortPeriod, longPeriod)");
-            });
-            reg(functions, "PPO", 1, 3, (args, s) -> switch (args.size()) {
-            case 1 -> new PPOIndicator(indicator(args, 0));
-            case 3 -> new PPOIndicator(indicator(args, 0), period(args, 1), period(args, 2));
-            default -> throw new ExpressionValidationException(
-                    "PPO expects (price) or (price, shortPeriod, longPeriod)");
-            });
-            reg(functions, "BollingerUpper", 2, 3, (args, s) -> bollingerUpper(args));
-            reg(functions, "BollingerLower", 2, 3, (args, s) -> bollingerLower(args));
-            reg(functions, "BollingerBandWidth", 2, 3, (args, s) -> new BollingerBandWidthIndicator(
-                    bollingerUpper(args), bollingerMiddle(args), bollingerLower(args)));
-            reg(functions, "DonchianUpper", 1, 1, (args, s) -> new DonchianChannelUpperIndicator(s, period(args, 0)));
-            reg(functions, "DonchianLower", 1, 1, (args, s) -> new DonchianChannelLowerIndicator(s, period(args, 0)));
-            reg(functions, "DonchianMiddle", 1, 1,
-                    (args, s) -> new DonchianChannelMiddleIndicator(s, period(args, 0)));
-            reg(functions, "SuperTrend", 0, 2, (args, s) -> switch (args.size()) {
-            case 0 -> new SuperTrendIndicator(s);
-            case 2 -> new SuperTrendIndicator(s, period(args, 0), args.get(1).number().doubleValue());
-            default -> throw new ExpressionValidationException(
-                    "SuperTrend expects () or (barCount, multiplier)");
-            });
+            reg(functions, "Fisher", "x,n", (args, s) -> new FisherIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "MACD", "x", (args, s) -> new MACDIndicator(indicator(args, 0)));
+            reg(functions, "MACD", "x,n,n",
+                    (args, s) -> new MACDIndicator(indicator(args, 0), period(args, 1), period(args, 2)));
+            reg(functions, "MACDSignal", "x,n",
+                    (args, s) -> new EMAIndicator(new MACDIndicator(indicator(args, 0)), period(args, 1)));
+            reg(functions, "MACDSignal", "x,n,n,n", (args, s) -> new EMAIndicator(
+                    new MACDIndicator(indicator(args, 0), period(args, 2), period(args, 3)), period(args, 1)));
+            reg(functions, "PPO", "x", (args, s) -> new PPOIndicator(indicator(args, 0)));
+            reg(functions, "PPO", "x,n,n",
+                    (args, s) -> new PPOIndicator(indicator(args, 0), period(args, 1), period(args, 2)));
+            reg(functions, "BollingerUpper", "x,n", (args, s) -> bollingerUpper(args));
+            reg(functions, "BollingerUpper", "x,n,k", (args, s) -> bollingerUpper(args));
+            reg(functions, "BollingerLower", "x,n", (args, s) -> bollingerLower(args));
+            reg(functions, "BollingerLower", "x,n,k", (args, s) -> bollingerLower(args));
+            reg(functions, "BollingerBandWidth", "x,n",
+                    (args, s) -> new BollingerBandWidthIndicator(bollingerUpper(args), bollingerMiddle(args),
+                            bollingerLower(args)));
+            reg(functions, "BollingerBandWidth", "x,n,k",
+                    (args, s) -> new BollingerBandWidthIndicator(bollingerUpper(args), bollingerMiddle(args),
+                            bollingerLower(args)));
+            reg(functions, "DonchianUpper", "n", (args, s) -> new DonchianChannelUpperIndicator(s, period(args, 0)));
+            reg(functions, "DonchianLower", "n", (args, s) -> new DonchianChannelLowerIndicator(s, period(args, 0)));
+            reg(functions, "DonchianMiddle", "n", (args, s) -> new DonchianChannelMiddleIndicator(s, period(args, 0)));
+            reg(functions, "SuperTrend", "", (args, s) -> new SuperTrendIndicator(s));
+            reg(functions, "SuperTrend", "n,k",
+                    (args, s) -> new SuperTrendIndicator(s, period(args, 0), args.get(1).number().doubleValue()));
 
             // --- volume ----------------------------------------------------------
-            reg(functions, "OBV", 0, 0, (args, s) -> new OnBalanceVolumeIndicator(s));
-            reg(functions, "MFI", 1, 1, (args, s) -> new MoneyFlowIndexIndicator(s, period(args, 0)));
+            reg(functions, "OBV", "", (args, s) -> new OnBalanceVolumeIndicator(s));
+            reg(functions, "MFI", "n", (args, s) -> new MoneyFlowIndexIndicator(s, period(args, 0)));
 
             // --- statistics / helpers ---------------------------------------------
-            reg(functions, "StdDev", 2, 2,
+            reg(functions, "StdDev", "x,n",
                     (args, s) -> new StandardDeviationIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "Variance", 2, 2, (args, s) -> new VarianceIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "MeanDev", 2, 2,
+            reg(functions, "Variance", "x,n", (args, s) -> new VarianceIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "MeanDev", "x,n",
                     (args, s) -> new MeanDeviationIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "StdErr", 2, 2, (args, s) -> new StandardErrorIndicator(indicator(args, 0),
-                    period(args, 1)));
-            reg(functions, "MaxValue", 2, 2, (args, s) -> new HighestValueIndicator(indicator(args, 0),
-                    period(args, 1)));
-            reg(functions, "MinValue", 2, 2, (args, s) -> new LowestValueIndicator(indicator(args, 0),
-                    period(args, 1)));
-            reg(functions, "Lag", 1, 2, (args, s) -> args.size() == 1
-                            ? new PreviousValueIndicator(indicator(args, 0))
-                            : new PreviousValueIndicator(indicator(args, 0), period(args, 1)));
-            reg(functions, "Sum", 2, 2, (args, s) -> new RunningTotalIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "StdErr", "x,n",
+                    (args, s) -> new StandardErrorIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "MaxValue", "x,n",
+                    (args, s) -> new HighestValueIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "MinValue", "x,n",
+                    (args, s) -> new LowestValueIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "Lag", "x", (args, s) -> new PreviousValueIndicator(indicator(args, 0)));
+            reg(functions, "Lag", "x,n", (args, s) -> new PreviousValueIndicator(indicator(args, 0), period(args, 1)));
+            reg(functions, "Sum", "x,n", (args, s) -> new RunningTotalIndicator(indicator(args, 0), period(args, 1)));
 
             // --- trigonometry (NSTRDIND: degrees + radians) ---------------------
-            reg(functions, "Sin", 1, 1, (args, s) -> UnaryOperationIndicator.sin(indicator(args, 0)));
-            reg(functions, "Cos", 1, 1, (args, s) -> UnaryOperationIndicator.cos(indicator(args, 0)));
-            reg(functions, "Tan", 1, 1, (args, s) -> UnaryOperationIndicator.tan(indicator(args, 0)));
-            reg(functions, "ASin", 1, 1, (args, s) -> UnaryOperationIndicator.asin(indicator(args, 0)));
-            reg(functions, "ACos", 1, 1, (args, s) -> UnaryOperationIndicator.acos(indicator(args, 0)));
-            reg(functions, "ATan", 1, 1, (args, s) -> UnaryOperationIndicator.atan(indicator(args, 0)));
-            reg(functions, "Sinh", 1, 1, (args, s) -> UnaryOperationIndicator.sinh(indicator(args, 0)));
-            reg(functions, "Cosh", 1, 1, (args, s) -> UnaryOperationIndicator.cosh(indicator(args, 0)));
-            reg(functions, "Tanh", 1, 1, (args, s) -> UnaryOperationIndicator.tanh(indicator(args, 0)));
-            reg(functions, "SinD", 1, 1, (args, s) -> UnaryOperationIndicator.sinD(indicator(args, 0)));
-            reg(functions, "CosD", 1, 1, (args, s) -> UnaryOperationIndicator.cosD(indicator(args, 0)));
-            reg(functions, "TanD", 1, 1, (args, s) -> UnaryOperationIndicator.tanD(indicator(args, 0)));
-            reg(functions, "ASinD", 1, 1, (args, s) -> UnaryOperationIndicator.asinD(indicator(args, 0)));
-            reg(functions, "ACosD", 1, 1, (args, s) -> UnaryOperationIndicator.acosD(indicator(args, 0)));
-            reg(functions, "ATanD", 1, 1, (args, s) -> UnaryOperationIndicator.atanD(indicator(args, 0)));
-            reg(functions, "SinhD", 1, 1, (args, s) -> UnaryOperationIndicator.sinhD(indicator(args, 0)));
-            reg(functions, "CoshD", 1, 1, (args, s) -> UnaryOperationIndicator.coshD(indicator(args, 0)));
-            reg(functions, "TanhD", 1, 1, (args, s) -> UnaryOperationIndicator.tanhD(indicator(args, 0)));
+            reg(functions, "Sin", "x", (args, s) -> UnaryOperationIndicator.sin(indicator(args, 0)));
+            reg(functions, "Cos", "x", (args, s) -> UnaryOperationIndicator.cos(indicator(args, 0)));
+            reg(functions, "Tan", "x", (args, s) -> UnaryOperationIndicator.tan(indicator(args, 0)));
+            reg(functions, "ASin", "x", (args, s) -> UnaryOperationIndicator.asin(indicator(args, 0)));
+            reg(functions, "ACos", "x", (args, s) -> UnaryOperationIndicator.acos(indicator(args, 0)));
+            reg(functions, "ATan", "x", (args, s) -> UnaryOperationIndicator.atan(indicator(args, 0)));
+            reg(functions, "Sinh", "x", (args, s) -> UnaryOperationIndicator.sinh(indicator(args, 0)));
+            reg(functions, "Cosh", "x", (args, s) -> UnaryOperationIndicator.cosh(indicator(args, 0)));
+            reg(functions, "Tanh", "x", (args, s) -> UnaryOperationIndicator.tanh(indicator(args, 0)));
+            reg(functions, "SinD", "x", (args, s) -> UnaryOperationIndicator.sinD(indicator(args, 0)));
+            reg(functions, "CosD", "x", (args, s) -> UnaryOperationIndicator.cosD(indicator(args, 0)));
+            reg(functions, "TanD", "x", (args, s) -> UnaryOperationIndicator.tanD(indicator(args, 0)));
+            reg(functions, "ASinD", "x", (args, s) -> UnaryOperationIndicator.asinD(indicator(args, 0)));
+            reg(functions, "ACosD", "x", (args, s) -> UnaryOperationIndicator.acosD(indicator(args, 0)));
+            reg(functions, "ATanD", "x", (args, s) -> UnaryOperationIndicator.atanD(indicator(args, 0)));
+            reg(functions, "SinhD", "x", (args, s) -> UnaryOperationIndicator.sinhD(indicator(args, 0)));
+            reg(functions, "CoshD", "x", (args, s) -> UnaryOperationIndicator.coshD(indicator(args, 0)));
+            reg(functions, "TanhD", "x", (args, s) -> UnaryOperationIndicator.tanhD(indicator(args, 0)));
 
             // --- remaining NSTRDIND logic operators -----------------------------
-            reg(functions, "Xor", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
+            reg(functions, "Xor", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
                     (a, b) -> truthOf(a) ^ truthOf(b) ? 1 : 0));
-            reg(functions, "Nand", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
+            reg(functions, "Nand", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
                     (a, b) -> !(truthOf(a) && truthOf(b)) ? 1 : 0));
-            reg(functions, "Nor", 2, 2, (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
+            reg(functions, "Nor", "x,x", (args, s) -> new Map2Indicator(indicator(args, 0), indicator(args, 1),
                     (a, b) -> !(truthOf(a) || truthOf(b)) ? 1 : 0));
 
             // --- XY regression (NSTRDIND: Linear XY Regression) ------------------
-            reg(functions, "XYRegressionR", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionR", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.R));
-            reg(functions, "XYRegressionRSquared", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionRSquared", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.R_SQUARED));
-            reg(functions, "XYRegressionSlope", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionSlope", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.SLOPE));
-            reg(functions, "XYRegressionIntercept", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionIntercept", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.Y_INTERCEPT));
-            reg(functions, "XYRegressionXIntercept", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionXIntercept", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.X_INTERCEPT));
-            reg(functions, "XYRegressionStdError", 3, 3, (args, s) -> xyRegression(args, s,
+            reg(functions, "XYRegressionStdError", "x,x,n", (args, s) -> xyRegression(args, s,
                     org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType.STD_ERROR));
         }
 
         private static Indicator<Num> xyRegression(List<ExpressionArgument> args, BarSeries series,
                 org.ta4j.core.indicators.statistics.XYRegressionIndicator.XYRegressionType type) {
-            return new org.ta4j.core.indicators.statistics.XYRegressionIndicator(indicator(args, 0),
-                    indicator(args, 1), period(args, 2), type);
+            return new org.ta4j.core.indicators.statistics.XYRegressionIndicator(indicator(args, 0), indicator(args, 1),
+                    period(args, 2), type);
         }
 
-        private static void reg(FunctionRegistry functions, String name, int minArgs, int maxArgs,
+        /** Registers a fixed-arity form of a function, e.g. {@code "x,n"}. */
+        private static void reg(FunctionRegistry functions, String name, String kinds, ExpressionFunction function) {
+            functions.register(name, FunctionRegistry.Variant.of(kinds, function));
+        }
+
+        /** Registers a var-args form of a function, e.g. {@code "a,a"} for 2+. */
+        private static void regVarArgs(FunctionRegistry functions, String name, String kinds,
                 ExpressionFunction function) {
-            functions.register(name, minArgs, maxArgs, function);
+            functions.register(name, FunctionRegistry.Variant.varArgs(kinds, function));
         }
 
         private static Indicator<Num> fold(List<ExpressionArgument> args,

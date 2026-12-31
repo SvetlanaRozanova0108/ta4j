@@ -1,5 +1,31 @@
 ## Unreleased
 
+### Added
+- **Expression DSL forms API**: added `ArgumentKind` (`x` series, `n` period, `k` number, `a` any) and
+  `FunctionSignature`, exposed through `ExpressionIndicator#getFunctionSignatures()`; `registerFunction(name, "x,n", fn)`
+  now registers a typed form (an overload of an existing function) instead of an arity range.
+- **Expression DSL explicit input series**: every supported constructor of a scanned indicator class is now registered,
+  so functions that previously read the series implicitly gained an explicit-input form while keeping the old one:
+  `ATR(n)`/`ATR(TR(), n)`, `DPO(n)`/`DPO(x, n)`, `KRI(n)`/`KRI(x, n)`, `AroonUp(n)`/`AroonUp(x, n)`,
+  `AroonDown(n)`/`AroonDown(x, n)`, `KeltnerChannelMiddle(n)`/`KeltnerChannelMiddle(x, n)`,
+  `StochasticRsi(n)`/`StochasticRsi(x, n)`, `ADX(n)`/`ADX(diPeriod, adxPeriod)`, `ChaikinOscillator()`/`ChaikinOscillator(n, n)`,
+  `AccelerationDeceleration()`/`AccelerationDeceleration(n, n)`, `PVO()`/`PVO(n)`/`PVO(n, n)`,
+  `MacdV()`/`MacdV(x)`/`MacdV(n, n)`/`MacdV(x, n, n)`, `AwesomeOscillator()`/`AwesomeOscillator(x)`/`AwesomeOscillator(x, n, n)`,
+  the `Ichimoku*` periods, `RecentFractalSwingHigh(n)`/`RecentFractalSwingLow(n)` and
+  `TrendLineResistance`/`TrendLineSupport` with `()`, `(n)`, `(n, n)` and a swing-indicator form.
+  Built-in functions gained the same overloads where a constructor exists: `KAMA`, `MACD`, `MACDSignal`, `PPO`,
+  `BollingerUpper`/`BollingerLower`/`BollingerBandWidth`, `Lag` and `SuperTrend`.
+- **Expression DSL signature guard**: `ExpressionFunctionSignatureTest` compiles every registered form against a real
+  series and compares the language with the golden snapshot `expression-function-signatures.txt`
+  (regenerate with `-Dexpression.signatures.update=true`).
+
+### Changed
+- **Expression DSL validation checks argument roles**: `validate()` now rejects calls whose arguments do not match any
+  registered form (e.g. `MACD(Close, 9)`, `SMA(Close, RSI(Close, 14))`) and lists all forms of the function; when only
+  the concrete input type is wrong, the error names the type that is required (`ATR(x, n)` needs a `TRIndicator`).
+  Resolution order within one arity is now derived from the parameter types only (most specific input first), so the
+  registered language no longer depends on the unspecified order of `Class#getConstructors()`.
+
 ### Fixed
 - **Publish-release manual dispatch inputs**: `publish-release.yml` now reads `workflow_dispatch` metadata from event inputs so manual reruns correctly receive `releaseVersion`/`releaseCommit`.
 

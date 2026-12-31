@@ -2,7 +2,8 @@
 
 Документ описывает, как писать строки-выражения для `org.ta4j.core.indicators.expression.ExpressionIndicator`: синтаксис, как разрешаются имена и параметры, какие функции доступны и какие аргументы каждая требует.
 
-Списки функций и арности в разделе 8 сверены с фактическим реестром движка (`ExpressionIndicator.getFunctionNames()`): **268 функций**.
+Списки функций и форм в разделе 8 сверены с фактическим реестром движка (`ExpressionIndicator.getFunctionNames()` и
+`ExpressionIndicator.getFunctionSignatures()`): **268 имён, 311 форм**.
 
 ---
 
@@ -18,21 +19,23 @@ Indicator<Num> ind = new ExpressionIndicator(series, "SMA(Close, 10)");
 Map<String, Number> params = Map.of("rsiPeriod", 5, "smaPeriod", 10, "threshold", 50);
 Indicator<Num> ind2 = new ExpressionIndicator(series, "(> RSI(Close, rsiPeriod) threshold)", params);
 
-// 3) валидация без серии (синтаксис, имена, арность) — до вычислений
+// 3) валидация без серии (синтаксис, имена, арность, роли аргументов) — до вычислений
 ExpressionIndicator.validate("(> RSI(Close, rsiPeriod) threshold)", params);
 
-// 4) свои функции и свои пакеты индикаторов
-ExpressionIndicator.registerFunction("MyInd", 2, 2,
+// 4) свои функции (с ролями аргументов) и свои пакеты индикаторов
+ExpressionIndicator.registerFunction("MyInd", "x,n",
         (args, s) -> new MyIndicator(args.get(0).indicator(), args.get(1).positiveInt()));
 ExpressionIndicator.autoRegisterFunctions("com.mycompany.indicators");
 
-// 5) машинный список всех доступных имён
+// 5) машинные списки: имена и все формы (перегрузки) каждой функции
 Set<String> names = ExpressionIndicator.getFunctionNames();
+List<FunctionSignature> forms = ExpressionIndicator.getFunctionSignatures();
+// forms.get(0).describe() -> "ATR(n)", "ATR(x, n)", "Add(a, a...)", ...
 ```
 
 Значение выражения — всегда число `Num` (целые периоды — положительные целые числа). Результат сравнения/логики — `1` (истина) или `0` (ложь). Любое ненулевое число считается «истиной» в `And/Or/Not/Xor/Nand/Nor` (`NaN` — ложь).
 
-Ошибки (неизвестное имя, неверная арность, незакрытая скобка, не-целый период и т.п.) — `ExpressionValidationException` с позицией символа в строке. Проверка делится на две фазы: `parse + validate` (структура, арности, имена) и `compile` (типы аргументов и построение дерева индикаторов) — обе выполняются в конструкторе, до первого `getValue`. Поэтому «валидное» по `validate()` выражение может всё ещё упасть при компиляции — например, если в позицию периода подставлена серия вместо числа (см. раздел 7).
+Ошибки (неизвестное имя, неверная арность, незакрытая скобка, не-целый период и т.п.) — `ExpressionValidationException` с позицией символа в строке. Проверка делится на две фазы: `parse + validate` (структура, имена, арности и **роли** аргументов — сколько форм у функции, какие из них совпадают по числу аргументов и по «число/серия» в каждой позиции) и `compile` (фактические типы серий и построение дерева индикаторов) — обе выполняются в конструкторе, до первого `getValue`. Поэтому «валидное» по `validate()` выражение может всё ещё упасть при компиляции — например, если вложенный вызов не собирает тот конкретный индикатор, который нужен узкой форме (см. раздел 7).
 
 ---
 
@@ -169,7 +172,7 @@ A-B(Close, Lag(DayHigh, 1))
 
 ## 6. Индикаторы: группы и параметры
 
-Обозначения: `x` — любая числовая серия (атом данных, вызов индикатора, арифметика); `n`, `s`, `l` — целые периоды (≥1), которые обязаны быть **числовым литералом или параметром** (серия в этой позиции — ошибка компиляции); аргументы в скобках `[...]` — необязательные.
+Обозначения: `x` — любая числовая серия (атом данных, вызов индикатора, арифметика); `n`, `s`, `l` — целые периоды (≥1), которые обязаны быть **числовым литералом или параметром** (серия в этой позиции — ошибка валидации); `k` — вещественное число (тоже константа); аргументы в скобках `[...]` — необязательные, т.е. у функции несколько форм: `BollingerUpper(x, n)` и `BollingerUpper(x, n, k)` — это две записи одной функции, а не диапазон арностей. Голое имя без скобок допустимо, только если у функции есть форма без аргументов: `SuperTrend` = `SuperTrend()`.
 
 ### Скользящие средние
 | Функция | Параметры |
@@ -188,27 +191,30 @@ A-B(Close, Lag(DayHigh, 1))
 |---|---|
 | `RSI(x, n)` | |
 | `CMO(x, n)`, `ROC(x, n)`, `Momentum(x, n)`, `UlcerIndex(x, n)`, `Fisher(x, n)` | |
-| `DPO(n)` | только период, серия берётся из серии (Close) |
+| `DPO(n)`, `DPO(x, n)` | без `x` — по Close |
 | `Stochastic(x, n)` | базовый стохастик |
-| `StochasticOscillatorK(n)` → `StochasticOscillatorD(K)` | D принимает только K-стохастик |
-| `StochasticRsi(RSI(x, n), n)` | первый аргумент — именно `RSIIndicator` |
-| `MACD(x)`, `MACD(x, short, long)` | стандарт 12/26; арность 2 (`MACD(x, n)`) запрещена |
-| `MACDSignal(x, signal)`, `MACDSignal(x, signal, short, long)` | сигнал = EMA от MACD; арность 3 запрещена |
-| `PPO(x)`, `PPO(x, short, long)` | %MACD; арность 2 запрещена |
+| `StochasticOscillatorK(n)`; `StochasticOscillatorD(x)` | D сглаживает входную серию; обычно в неё передают K-стохастик |
+| `StochasticRsi(n)`, `StochasticRsi(x, n)` | в позиции `x` уместен `RSI(x, n)`; для другой серии RSI строится по ней самой |
+| `MACD(x)`, `MACD(x, short, long)` | стандарт 12/26; арность 2 (`MACD(x, n)`) не зарегистрирована |
+| `MACDSignal(x, signal)`, `MACDSignal(x, signal, short, long)` | сигнал = EMA от MACD; арность 3 не зарегистрирована |
+| `PPO(x)`, `PPO(x, short, long)` | %MACD; арность 2 не зарегистрирована |
 | `BollingerUpper(x, n[, k])`, `BollingerLower(x, n[, k])`, `BollingerBandWidth(x, n[, k])` | k — множитель σ, по умолчанию 2 |
 | `BollingerBandsMiddle(x)` | средняя полоса (SMA) от входной серии |
 | `DonchianUpper(n)`, `DonchianLower(n)`, `DonchianMiddle(n)` | по High/Low серии; есть авто-двойники `DonchianChannelUpper/Lower/Middle(n)` |
-| `SuperTrend()`, `SuperTrend(n, multiplier)` | арность 1 запрещена; `SuperTrendUpperBand()`, `SuperTrendLowerBand()` |
-| `KeltnerChannelMiddle(n)` | только период |
-| `ADX(n)`, `DX(n)`, `PlusDI(n)`, `MinusDI(n)`, `CCI(n)`, `ATR(n)`, `WilliamsR(n)`, `RWIHigh(n)`, `RWILow(n)` | авто, только периоды |
-| `AroonUp(x, n)`, `AroonDown(x, n)`, `AroonOscillator(n)` | |
-| `TrueStrengthIndex(x)`, `ConnorsRsi(x)`, `KST(x)`, `SchaffTrendCycle(x)`, `CoppockCurve(x)`, `MacdV(x)`, `Streak(x)` | |
-| `SqueezePro(n)`, `Chop(n, scaleTo)`, `IntraDayMomentumIndex(n)`, `KRI(n)`, `MassIndex(n1, n2)`, `RAVI(x, n1, n2)` | у первых четырёх аргументы — только периоды |
-| `IchimokuTenkanSen()`, `IchimokuKijunSen()`, `IchimokuSenkouSpanA()`, `IchimokuSenkouSpanB()`, `IchimokuChikouSpan()`, `IchimokuLine(n)` | |
-| `ParabolicSar()`, `ChandelierExitLong()`, `ChandelierExitShort()`, `AwesomeOscillator()`, `AccelerationDeceleration()`, `TrendLineSupport()`, `TrendLineResistance()`, `RecentFractalSwingHigh()`, `RecentFractalSwingLow()`, `RecentZigZagSwingHigh()`, `RecentZigZagSwingLow()` | без аргументов |
+| `SuperTrend()`, `SuperTrend(n, multiplier)` | арность 1 не зарегистрирована; `SuperTrendUpperBand()`, `SuperTrendLowerBand()` |
+| `KeltnerChannelMiddle(n)`, `KeltnerChannelMiddle(x, n)` | без `x` — по Close |
+| `ADX(n)`, `ADX(n1, n2)` | второй вариант — отдельные периоды DI и ADX |
+| `DX(n)`, `PlusDI(n)`, `MinusDI(n)`, `CCI(n)`, `WilliamsR(n)`, `RWIHigh(n)`, `RWILow(n)` | авто, только периоды |
+| `ATR(n)`, `ATR(TR(), n)` | вторая форма принимает только `TRIndicator` |
+| `AroonUp(n)`, `AroonUp(x, n)`, `AroonDown(n)`, `AroonDown(x, n)`, `AroonOscillator(n)` | без `x` — по High/Low |
+| `TrueStrengthIndex(x)`, `TrueStrengthIndex(x, short, long)`, `ConnorsRsi(x)`, `KST(x)`, `SchaffTrendCycle(x)`, `CoppockCurve(x)`, `Streak(x)` | |
+| `MacdV()`, `MacdV(x)`, `MacdV(n1, n2)`, `MacdV(x, n1, n2)` | MACD по объёму |
+| `SqueezePro(n)`, `Chop(n, scaleTo)`, `IntraDayMomentumIndex(n)`, `KRI(n)`, `KRI(x, n)`, `MassIndex(n1, n2)`, `RAVI(x, n1, n2)` | у первых трёх аргументы — только периоды |
+| `IchimokuTenkanSen([n])`, `IchimokuKijunSen([n])`, `IchimokuSenkouSpanA([n1, n2])`, `IchimokuSenkouSpanB([n[, offset]])`, `IchimokuChikouSpan([n])`, `IchimokuLine(n)` | периоды по умолчанию — 9/26/52 |
+| `ParabolicSar()`, `ChandelierExitLong()`, `ChandelierExitShort()`, `AwesomeOscillator()`, `AwesomeOscillator(x)`, `AwesomeOscillator(x, n1, n2)`, `AccelerationDeceleration([n1, n2])`, `TrendLineSupport([n][, n])`, `TrendLineResistance([n][, n])`, `RecentFractalSwingHigh([n])`, `RecentFractalSwingLow([n])`, `RecentZigZagSwingHigh()`, `RecentZigZagSwingLow()` | без аргументов — дефолты классов |
 
 ### Объёмные / поток денег
-`OBV()` (он же `OnBalanceVolume()`), `MFI(n)` (он же `MoneyFlowIndex(n)`), авто: `AccumulationDistribution()`, `ChaikinMoneyFlow(n)`, `ChaikinOscillator()`, `NVI()`, `PVI()`, `PVO()`, `VWAP(n)`, `MVWAP(VWAP(n), n)` (первый аргумент — именно `VWAPIndicator`), `ROCV(n)`, `TimeSegmentedVolume(n)`, `RelativeVolumeStandardDeviation(n)`, `III()`.
+`OBV()` (он же `OnBalanceVolume()`), `MFI(n)` (он же `MoneyFlowIndex(n)`), авто: `AccumulationDistribution()`, `ChaikinMoneyFlow(n)`, `ChaikinOscillator([n1, n2])`, `NVI()`, `PVI()`, `PVO([n][, n])`, `VWAP(n)`, `MVWAP(VWAP(n), n)` (первый аргумент — именно `VWAPIndicator`), `ROCV(n)`, `TimeSegmentedVolume(n)`, `RelativeVolumeStandardDeviation(n)`, `III()`.
 
 ### Статистика и вспомогательные
 | Функция | Параметры | Синоним (авто) |
@@ -218,7 +224,7 @@ A-B(Close, Lag(DayHigh, 1))
 | `MeanDev(x, n)` | среднее отклонение | `MeanDeviation` |
 | `StdErr(x, n)` | станд. ошибка среднего | `StandardError` |
 | `MaxValue(x, n)` / `MinValue(x, n)` | макс/мин за окно | `HighestValue`/`LowestValue` |
-| `Lag(x)`, `Lag(x, n)` | значение N баров назад | `PreviousValue` (только 1 аргумент) |
+| `Lag(x)`, `Lag(x, n)` | значение N баров назад | `PreviousValue(x)`, `PreviousValue(x, n)` |
 | `Sum(x, n)` | сумма за окно | `RunningTotal` |
 | `CumulativeProduct(x)` | накопительное произведение | |
 | `Difference(x)`, `DifferencePercentage(x)`, `PercentageChange(x)`, `Gain(x)`, `Loss(x)` | | |
@@ -226,7 +232,7 @@ A-B(Close, Lag(DayHigh, 1))
 | `DistanceFromMA(ma)` | (цена − MA)/MA, аргумент — готовая скользящая | |
 | `Unstable(x, nBars)` | обнуляет (NaN) первые nBars баров | |
 | `KalmanFilter(x)` | сглаживание Калмана | |
-| `SwingPointMarker(swingIndicator)` | аргумент — индикатор свинга (`RecentZigZagSwingHigh` и т.п. имеют другой тип, чаще нужна `registerFunction`) | |
+| `SwingPointMarker(swingIndicator)` | аргумент — индикатор свинга (`RecentFractalSwingHigh`, `RecentZigZagSwingLow`, ...) | |
 
 XY-регрессия двух серий (все 3 аргумента — `x, y, n`):
 `XYRegressionR`, `XYRegressionRSquared`, `XYRegressionSlope`, `XYRegressionIntercept` (Y), `XYRegressionXIntercept`, `XYRegressionStdError`.
@@ -282,64 +288,88 @@ A-B(MaxValue(High, 10), A*B(ATR(14), 2))
 | `(Indicator<Num>, int)` | имя(x, n) |
 | `(Indicator<Num>, int, int)` | имя(x, n1, n2) |
 
-Имя = имя класса без суффикса `Indicator`, регистронезависимо. Уже зарегистрированные ручные имена (SMA, RSI, ...) никогда не перезаписываются. Классы с нестандартными конструкторами, а также возвращающие не `Num` (булевы свечные паттерны `Doji`, `Hammer` и т.п., `DateTimeIndicator`) — не регистрируются; для них используйте `registerFunction`.
+Параметр `BarSeries` аргументом не считается: серия подставляется из выражения. Конструктор с узким параметром вместо `Indicator<Num>` (например `(RSIIndicator, int)`) даёт ту же запись `имя(x, n)`, но более приоритетную.
+
+Имя = имя класса без суффикса `Indicator`, регистронезависимо. Уже зарегистрированные ручные имена (SMA, RSI, ...) никогда не перезаписываются, зато к ним **дописываются** остальные формы: `SuperTrend()` остаётся и получает `SuperTrend(n, k)`. Классы с нестандартными конструкторами, а также возвращающие не `Num` (булевы свечные паттерны `Doji`, `Hammer` и т.п., `DateTimeIndicator`) — не регистрируются; для них используйте `registerFunction`.
 
 Ваш код: `ExpressionIndicator.autoRegisterFunctions("com.myco.indicators")` — тем же правилом подхватятся ваши классы после добавления в classpath (повторный вызов безопасно дозаполняет словарь).
 
 Нюансы авто-записей:
 
-- **Выбирается самый простой поддерживаемый конструктор.** Если у класса есть и `(BarSeries, int)`, и `(Indicator<Num>, int)`, в реестр попадёт первая форма — функция будет принимать только период, а не серию. Так `KRI(14)` работает, а `KRI(Close, 14)` — ошибка арности, хотя Java-конструктор `(Indicator<Num>, int)` у класса есть.
-- **Позиции `int` требуют числовой константы** (литерал или параметр). Подвыражение-индикатор там даст `expected a numeric constant but got a sub-indicator`.
-- **Тип входной серии проверяется по фактически выбранному конструктору.** Узкие типы (`StochasticRsi` → `RSIIndicator`, `MVWAP` → `VWAPIndicator`, `StochasticOscillatorD` → `StochasticOscillatorKIndicator`, `ElliottProjection`/`ElliottInvalidationLevel` → `ElliottScenarioIndicator`) совпадают только если вложенный вызов действительно собирает этот класс; иначе — `... incompatible arguments (argument type mismatch)` с именем функции в сообщении. `ElliottScenarioIndicator` в реестре нет, поэтому эллиоттические функции из выражений недоступны — только через `registerFunction`.
+- **Регистрируются все поддерживаемые конструкторы класса**, а не один: `KRI(14)` и `KRI(Close, 14)` — две формы одной функции. Старые выражения (`ATR(14)`, `SuperTrend()`, `DonchianUpper(20)`) продолжают резолвиться в тот же конструктор, что и раньше.
+- **Порядок разрешения:** сначала совпадение по числу аргументов, внутри одного числа — от самой узкой формы к самой общей. Поэтому `StochasticRsi(RSI(Close, 14), 14)` идёт в конструктор `(RSIIndicator, int)`, а `StochasticRsi(Close, 14)` — в `(Indicator<Num>, int)`. Форма, полностью перекрытая уже зарегистрированной, отбрасывается.
+- **Позиции `int` требуют числовой константы** (литерал или параметр). Подвыражение-индикатор там отсеивает уже `validate()` — сообщение перечисляет все формы функции.
+- **Тип входной серии проверяется на компиляции по конкретному выбору формы.** Узкие типы (`StochasticRsi` → `RSIIndicator`, `ATR(x, n)` → `TRIndicator`, `MVWAP` → `VWAPIndicator`, `TrendLineSupport`/`TrendLineResistance` и `SwingPointMarker` → `RecentSwingIndicator`, `ElliottProjection`/`ElliottInvalidationLevel` → `ElliottScenarioIndicator`) совпадают только если вложенный вызов действительно собирает этот класс; иначе — `ExpressionValidationException` с именем нужного типа и примером (`... the form ATR(x, n) needs a TRIndicator as argument 1 (e.g. TRIndicator(...))`). `ElliottScenarioIndicator` в реестре нет, поэтому эллиоттические функции из выражений недоступны — только через `registerFunction`.
 
 ---
 
-## 8. Приложение: полный список функций (268) и их арность
+## 8. Приложение: полный список функций (268 имён, 311 форм)
 
-Регистр имён в строке не важен. `x` — числовая серия, `n/s/l` — целые периоды ≥1 (литерал или параметр). Имена сгруппированы по количеству аргументов; для функций, добавленных авто-сканом, аргументы соответствуют выбранному конструктору класса (перечислены роли).
+Регистр имён в строке не важен (`aroonup`, `AroonUp` и `AROONUP` — одно имя); ниже имена приведены так, как их зарегистрировал реестр — авто-записи всегда верхним регистром. Роли аргументов: `x` — числовая серия, `n`/`s`/`l` — целый период ≥ 1 (литерал или параметр), `k` — вещественное число, `a` — серия или число.
 
-### Без аргументов — данные, календарь, индикаторы по серии (79)
+У одного имени может быть несколько форм — это перегрузки, собранные со всех поддерживаемых конструкторов класса (например `ATR(n)` и `ATR(x, n)`). Разрешение вызова идёт по числу аргументов, а внутри одного числа — от самой узкой формы к самой общей. Машиночитаемые списки: `ExpressionIndicator.getFunctionSignatures()` в рантайме и golden-файл `ta4j-core/src/test/resources/expression-function-signatures.txt` в репозитории (обновляется `mvn -pl ta4j-core test -Dtest=ExpressionFunctionSignatureTest -Dexpression.signatures.update=true`).
 
-Данные и их производные (21):
-`Close ClosePrice Open OpenPrice High HighPrice Low LowPrice Volume Amount TypicalPrice MedianPrice TR RealBody UpperShadow LowerShadow CloseLocationValue ClosePriceDifference ClosePriceRatio PlusDM MinusDM`
+### Varargs (минимум 2 аргумента) — 7 форм
 
-Календарь и intraday (32):
-`DayOfWeek DayOfMonth MonthOfYear HourOfDay MinuteOfHour TimeOfDay DaysUntilThirdFriday DayOpen DayHigh DayLow DayClose DayVolume DayRange MondayFlag TuesdayFlag WednesdayFlag ThursdayFlag FridayFlag SaturdayFlag SundayFlag JanuaryFlag FebruaryFlag MarchFlag AprilFlag MayFlag JuneFlag JulyFlag AugustFlag SeptemberFlag OctoberFlag NovemberFlag DecemberFlag`
+`(a, a...)` — 2 и более аргумента, каждый — серия или число (7):
+`Add And Avg Max Min Multiply Or`
 
-Серийные индикаторы (берут OHLCV сами, 26):
-`AccumulationDistribution AwesomeOscillator ChaikinOscillator ChandelierExitLong ChandelierExitShort III NVI OBV OnBalanceVolume PVI PVO ParabolicSar AccelerationDeceleration IchimokuTenkanSen IchimokuKijunSen IchimokuSenkouSpanA IchimokuSenkouSpanB IchimokuChikouSpan RecentFractalSwingHigh RecentFractalSwingLow RecentZigZagSwingHigh RecentZigZagSwingLow SuperTrendUpperBand SuperTrendLowerBand TrendLineResistance TrendLineSupport`
+### Без аргументов — 81 форма
 
-### 1 аргумент (76 + частичные арности)
+`()` — аргументов нет — индикатор берёт OHLCV из серии (81):
+`ACCELERATIONDECELERATION ACCUMULATIONDISTRIBUTION Amount APRILFLAG AUGUSTFLAG AWESOMEOSCILLATOR CHAIKINOSCILLATOR CHANDELIEREXITLONG CHANDELIEREXITSHORT Close CLOSELOCATIONVALUE CLOSEPRICE CLOSEPRICEDIFFERENCE CLOSEPRICERATIO DAYCLOSE DAYHIGH DAYLOW DAYOFMONTH DAYOFWEEK DAYOPEN DAYRANGE DAYSUNTILTHIRDFRIDAY DAYVOLUME DECEMBERFLAG FEBRUARYFLAG FRIDAYFLAG High HIGHPRICE HOUROFDAY ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN III JANUARYFLAG JULYFLAG JUNEFLAG Low LOWERSHADOW LOWPRICE MACDV MARCHFLAG MAYFLAG MedianPrice MINUSDM MINUTEOFHOUR MONDAYFLAG MONTHOFYEAR NOVEMBERFLAG NVI OBV OCTOBERFLAG ONBALANCEVOLUME Open OPENPRICE PARABOLICSAR PLUSDM PVI PVO REALBODY RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RECENTZIGZAGSWINGHIGH RECENTZIGZAGSWINGLOW SATURDAYFLAG SEPTEMBERFLAG SUNDAYFLAG SuperTrend SUPERTRENDLOWERBAND SUPERTRENDUPPERBAND THURSDAYFLAG TIMEOFDAY TR TRENDLINERESISTANCE TRENDLINESUPPORT TUESDAYFLAG TypicalPrice UPPERSHADOW Volume WEDNESDAYFLAG`
 
-Только период `(n)` — серия берётся автоматически, аргумент обязан быть числом (30):
-`ADX AroonOscillator ATR CCI ChaikinMoneyFlow DonchianChannelLower DonchianChannelMiddle DonchianChannelUpper DonchianLower DonchianMiddle DonchianUpper DPO DX IchimokuLine IntraDayMomentumIndex KeltnerChannelMiddle KRI MFI MinusDI MoneyFlowIndex PlusDI RelativeVolumeStandardDeviation ROCV RWIHigh RWILow SqueezePro StochasticOscillatorK TimeSegmentedVolume VWAP WilliamsR`
+### Один аргумент — 93 формы
 
-Серия `(x)` — обработка входной последовательности (43):
-`Abs Sqrt Ln Log Exp Neg Not Sin Cos Tan ASin ACos ATan Sinh Cosh Tanh SinD CosD TanD ASinD ACosD ATanD SinhD CoshD TanhD Gain Loss Difference DifferencePercentage PercentageChange PreviousValue CumulativeProduct BollingerBandsMiddle ConnorsRsi Kst CoppockCurve MacdV TrueStrengthIndex SchaffTrendCycle Streak KalmanFilter DistanceFromMA StochasticOscillatorD`
-(`StochasticOscillatorD` принимает только K-стохастик; `DistanceFromMA` — готовую скользящую)
+`(n)` — один аргумент — целый период (серия берётся из баров) (42):
+`ADX AROONDOWN AROONOSCILLATOR AROONUP ATR CCI CHAIKINMONEYFLOW DONCHIANCHANNELLOWER DONCHIANCHANNELMIDDLE DONCHIANCHANNELUPPER DonchianLower DonchianMiddle DonchianUpper DPO DX ICHIMOKUCHIKOUSPAN ICHIMOKUKIJUNSEN ICHIMOKULINE ICHIMOKUSENKOUSPANB ICHIMOKUTENKANSEN INTRADAYMOMENTUMINDEX KELTNERCHANNELMIDDLE KRI MFI MINUSDI MONEYFLOWINDEX PLUSDI PVO RECENTFRACTALSWINGHIGH RECENTFRACTALSWINGLOW RELATIVEVOLUMESTANDARDDEVIATION ROCV RWIHIGH RWILOW SQUEEZEPRO STOCHASTICOSCILLATORK STOCHASTICRSI TIMESEGMENTEDVOLUME TRENDLINERESISTANCE TRENDLINESUPPORT VWAP WILLIAMSR`
 
-Прочие 1-аргументные с узким типом входа (3) — несовместимый аргумент даст ошибку компиляции с именем функции: `SwingPointMarker` (ожидает swing-индикатор), `ElliottProjection` и `ElliottInvalidationLevel` (ожидают `ElliottScenarioIndicator`, которого нет в реестре, — из выражений недоступны).
+`(x)` — один аргумент — входная серия (51):
+`Abs ACos ACosD ASin ASinD ATan ATanD AWESOMEOSCILLATOR BOLLINGERBANDSMIDDLE CONNORSRSI COPPOCKCURVE Cos CosD Cosh CoshD CUMULATIVEPRODUCT DIFFERENCE DIFFERENCEPERCENTAGE DISTANCEFROMMA ELLIOTTINVALIDATIONLEVEL ELLIOTTPROJECTION Exp GAIN KALMANFILTER KAMA KST Lag Ln Log LOSS MACD MACDV Neg Not PERCENTAGECHANGE PPO PREVIOUSVALUE SCHAFFTRENDCYCLE Sin SinD Sinh SinhD Sqrt STOCHASTICOSCILLATORD STREAK SWINGPOINTMARKER Tan TanD Tanh TanhD TRUESTRENGTHINDEX`
 
-Частичные арности (объявлены диапазонами, но не все значения допустимы):
-`Lag(1..2)` · `KAMA(1..3)` · `MACD(1 или 3; 2 — ошибка)` · `PPO(1 или 3; 2 — ошибка)` · `SuperTrend(0 или 2; 1 — ошибка)`
+### Два аргумента — 107 форм
 
-### 2 аргумента (86)
+`(n, k)` — период + вещественный множитель (1):
+`SuperTrend`
 
-Операторы и их синонимы (33):
-`> >= < <= = != Greater GreaterThan GreaterOrEqual Less LessThan LessOrEqual Equal NotEqual Xor Nand Nor A>B A>=B A<B A<=B A=B A!=B A<>B A+B A-B A*B A/B A%B Subtract Divide Modulo Pow`
+`(n, n)` — два целых периода (серия берётся из баров) (11):
+`ACCELERATIONDECELERATION ADX CHAIKINOSCILLATOR CHOP ICHIMOKUSENKOUSPANA ICHIMOKUSENKOUSPANB MACDV MASSINDEX PVO TRENDLINERESISTANCE TRENDLINESUPPORT`
 
-`(x, n)` — «серия + период» (51):
-`AroonDown AroonUp ATMA CMO DEMA DoubleEMA EMA ExpAvg Fisher HMA HighestValue LinWgtAvg LowestValue LSMA LWMA MaxValue McGinleyMA MeanDev MeanDeviation MinValue MMA Momentum MovAvg MVWAP PercentRank PeriodicalGrowthRate ROC RSI RunningTotal Sigma SimpleLinearRegression SMA SMMA StandardDeviation StandardError StdDev StdErr Stochastic StochasticRsi Sum TEMA TMA TripleEMA UlcerIndex Unstable Variance VolWgtAvg VWMA WildersMA WMA ZLEMA`
-(у `MVWAP` первый аргумент — `VWAPIndicator`, у `StochasticRsi` — `RSIIndicator`, у `AroonUp`/`AroonDown` — серия High/Low)
+`(x, n)` — серия + период (63):
+`AROONDOWN AROONUP ATMA ATR BollingerBandWidth BollingerLower BollingerUpper CMO DEMA DOUBLEEMA DPO EMA ExpAvg Fisher HIGHESTVALUE HMA KAMA KELTNERCHANNELMIDDLE KRI Lag LinWgtAvg LOWESTVALUE LSMA LWMA MACDSignal MaxValue MCGINLEYMA MeanDev MEANDEVIATION MinValue MMA Momentum MovAvg MVWAP PERCENTRANK PERIODICALGROWTHRATE Pow PREVIOUSVALUE ROC RSI RUNNINGTOTAL SIGMA SIMPLELINEARREGRESSION SMA SMMA STANDARDDEVIATION STANDARDERROR StdDev StdErr STOCHASTIC STOCHASTICRSI Sum TEMA TMA TRIPLEEMA UlcerIndex UNSTABLE Variance VolWgtAvg VWMA WILDERSMA WMA ZLEMA`
 
-`(n1, n2)` — два периода по серии (2): `Chop(n, scaleTo)`, `MassIndex(n1, n2)`
+`(x, x)` — две серии (операторы и биномиальные функции) (32):
+`!= < <= = > >= A!=B A%B A*B A+B A-B A/B A<=B A<>B A<B A=B A>=B A>B Divide Equal Greater GreaterOrEqual GreaterThan Less LessOrEqual LessThan Modulo Nand Nor NotEqual Subtract Xor`
 
-### 2–3 аргумента: `BollingerUpper(x, n[, k])`, `BollingerLower(x, n[, k])`, `BollingerBandWidth(x, n[, k])`
-### 2–4 аргумента: `MACDSignal(x, signal[, short, long])` (3 — ошибка)
-### Varargs (2+): `Add Multiply Min Max Avg And Or`
-### 3 аргумента (11): `XYRegressionR(x, y, n)`, `XYRegressionRSquared`, `XYRegressionSlope`, `XYRegressionIntercept`, `XYRegressionXIntercept`, `XYRegressionStdError`, `DMA(x, n1, n2)`, `EDMA`, `SGMA`, `VIDYA`, `RAVI(x, n1, n2)`
+### Три аргумента — 22 формы
 
-Машиночитаемый список в рантайме: `ExpressionIndicator.getFunctionNames()`.
+`(x, n, k)` — серия + период + вещественный множитель (3):
+`BollingerBandWidth BollingerLower BollingerUpper`
+
+`(x, n, n)` — серия + два периода (13):
+`AWESOMEOSCILLATOR DMA EDMA KAMA MACD MACDV PPO RAVI SGMA TRENDLINERESISTANCE TRENDLINESUPPORT TRUESTRENGTHINDEX VIDYA`
+
+`(x, x, n)` — две серии + период (6):
+`XYRegressionIntercept XYRegressionR XYRegressionRSquared XYRegressionSlope XYRegressionStdError XYRegressionXIntercept`
+
+### Четыре аргумента — 1 форма
+
+`(x, n, n, n)` — серия + три периода (1):
+`MACDSignal`
+
+Формы, которым нужен конкретный индикатор (другой аргумент — ошибка компиляции с именем нужного типа):
+
+| Форма | Требуемый аргумент |
+|---|---|
+| `ATR(x, n)` | `TR()` — только `TRIndicator` |
+| `MVWAP(x, n)` | `VWAP(n)` — только `VWAPIndicator` |
+| `DistanceFromMA(x)` | готовая скользящая (`SMA`/`EMA`/`WMA`/...), конструктор проверяет список классов |
+| `SwingPointMarker(x)` | swing-индикатор (`RecentFractalSwingHigh`, `RecentZigZagSwingLow`, ...) |
+| `TrendLineResistance(x, n, n)`, `TrendLineSupport(x, n, n)` | swing-индикатор в позиции `x` |
+| `StochasticOscillatorD(x)` | K-стохастик; любая другая серия трактуется как осциллятор K |
+| `StochasticRsi(x, n)` | `RSI`; для любой другой серии RSI строится по ней самой |
+| `SGMA(x, n, n)` | нечётный `n` и второй период < `n` (иначе конструктор бросает `IllegalArgumentException`) |
+| `ElliottProjection(x)`, `ElliottInvalidationLevel(x)` | `ElliottScenarioIndicator`, которого в реестре нет — только через `registerFunction` |
 
 Известные расхождения реестра с каноном «входной ряд — первый параметр» и план закрытия пробелов по
 индикаторам — в `docs/proposed/expression-indicator-series-parameter-inventory.md`.

@@ -368,7 +368,7 @@
 
 ## DSL выражений — `expression` (1)
 
-Индикатор, собирающий дерево ta4j-индикаторов из строки-выражения. Синтаксис, разрешённые имена и арности — в [`EXPRESSION_GUIDE.md`](EXPRESSION_GUIDE.md).
+Индикатор, собирающий дерево ta4j-индикаторов из строки-выражения. Синтаксис, разрешённые имена и все формы (перегрузки) каждой функции — в [`EXPRESSION_GUIDE.md`](EXPRESSION_GUIDE.md); машинный список — `ExpressionIndicator.getFunctionSignatures()`.
 
 | Индикатор | Описание |
 |---|---|
@@ -380,7 +380,7 @@
 - **`bollinger`**: BollingerBandFacade
 - **`core`**: CachedBuffer, PriceChannel
 - **`donchian`**: DonchianChannelFacade
-- **`expression`**: ExpressionArgument, ExpressionFunction, ExpressionParser, ExpressionValidationException, FunctionRegistry
+- **`expression`**: ArgumentKind (публичный: роль аргумента — `x`/`n`/`k`/`a`), FunctionSignature (публичный: одна форма функции, напр. `ATR(x, n)`), ExpressionArgument, ExpressionFunction, ExpressionParser, ExpressionValidationException, FunctionRegistry
 - **`elliott`**: ElliottAnalysisResult, ElliottChannel, ElliottConfidence, ElliottConfidenceScorer, ElliottDegree, ElliottFibonacciValidator, ElliottPhase, ElliottRatio, ElliottScenario, ElliottScenarioComparator, ElliottScenarioGenerator, ElliottScenarioSet, ElliottSwing, ElliottSwingCompressor, ElliottSwingMetadata, ElliottTrendBias, ElliottWaveAnalyzer, ElliottWaveFacade, PatternSet, ScenarioType, ChannelAdherenceFactor, ConfidenceFactor, ConfidenceFactorCategory, ConfidenceFactorResult, ConfidenceModel, ConfidenceProfile, ConfidenceProfiles, ElliottConfidenceBreakdown, ElliottConfidenceContext, FibonacciRelationshipFactor, ScenarioTypeConfidenceModel, StructureCompletenessFactor, TimeAlternationFactor, TimeProportionFactor, AdaptiveZigZagConfig, AdaptiveZigZagSwingDetector, CompositeSwingDetector, FractalSwingDetector, MinMagnitudeSwingFilter, SwingDetector, SwingDetectorResult, SwingDetectorSupport, SwingDetectors, SwingFilter, SwingPivot, SwingPivotType, ZigZagSwingDetector
 - **`keltner`**: KeltnerChannelFacade
 - **`pivotpoints`**: PivotLevel, TimeLevel

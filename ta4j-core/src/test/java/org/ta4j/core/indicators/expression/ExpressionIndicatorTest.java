@@ -25,6 +25,7 @@ import org.ta4j.core.indicators.helpers.AverageIndicator;
 import org.ta4j.core.indicators.helpers.ClosePriceIndicator;
 import org.ta4j.core.indicators.helpers.HighPriceIndicator;
 import org.ta4j.core.indicators.helpers.LowPriceIndicator;
+import org.ta4j.core.indicators.helpers.TRIndicator;
 import org.ta4j.core.num.Num;
 import org.ta4j.core.num.NumFactory;
 
@@ -48,9 +49,17 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
             double high = Math.max(open, close) + 1;
             double low = Math.min(open, close) - 1;
             Instant barBegin = begin.plus(Duration.ofDays(i));
-            series.barBuilder().beginTime(barBegin).endTime(barBegin.plus(Duration.ofDays(1)))
-                    .openPrice(open).highPrice(high).lowPrice(low).closePrice(close)
-                    .volume(100 + i).amount(close * (100 + i)).trades(1).add();
+            series.barBuilder()
+                    .beginTime(barBegin)
+                    .endTime(barBegin.plus(Duration.ofDays(1)))
+                    .openPrice(open)
+                    .highPrice(high)
+                    .lowPrice(low)
+                    .closePrice(close)
+                    .volume(100 + i)
+                    .amount(close * (100 + i))
+                    .trades(1)
+                    .add();
             previousClose = close;
         }
     }
@@ -77,8 +86,7 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
 
     @Test
     public void avgOfHighLowMatchesAverageIndicator() {
-        Indicator<Num> expected = new AverageIndicator(new HighPriceIndicator(series),
-                new LowPriceIndicator(series));
+        Indicator<Num> expected = new AverageIndicator(new HighPriceIndicator(series), new LowPriceIndicator(series));
         Indicator<Num> actual = new ExpressionIndicator(series, "Avg(High, Low)");
         for (int i = 0; i <= series.getEndIndex(); i++) {
             assertNumEquals(expected.getValue(i), actual.getValue(i));
@@ -107,10 +115,9 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
     @Test
     public void parametersReplaceLiterals() {
         Map<String, Number> parameters = Map.of("rsiPeriod", 5, "smaPeriod", 10);
-        Indicator<Num> withParams = new ExpressionIndicator(series,
-                "SMA(RSI(AVG(High, Low), rsiPeriod), smaPeriod)", parameters);
-        Indicator<Num> withLiterals = new ExpressionIndicator(series,
-                "SMA(RSI(AVG(High, Low), 5), 10)");
+        Indicator<Num> withParams = new ExpressionIndicator(series, "SMA(RSI(AVG(High, Low), rsiPeriod), smaPeriod)",
+                parameters);
+        Indicator<Num> withLiterals = new ExpressionIndicator(series, "SMA(RSI(AVG(High, Low), 5), 10)");
         for (int i = 0; i <= series.getEndIndex(); i++) {
             assertNumEquals(withLiterals.getValue(i), withParams.getValue(i));
         }
@@ -208,22 +215,19 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
 
     @Test
     public void validateRejectsUnknownIdentifier() {
-        assertThrows(ExpressionValidationException.class,
-                () -> ExpressionIndicator.validate("SMA(Nope, 2)", Map.of()));
+        assertThrows(ExpressionValidationException.class, () -> ExpressionIndicator.validate("SMA(Nope, 2)", Map.of()));
     }
 
     @Test
     public void validateRejectsWrongArity() {
-        assertThrows(ExpressionValidationException.class,
-                () -> ExpressionIndicator.validate("SMA(Close)", Map.of()));
+        assertThrows(ExpressionValidationException.class, () -> ExpressionIndicator.validate("SMA(Close)", Map.of()));
         assertThrows(ExpressionValidationException.class,
                 () -> ExpressionIndicator.validate("Subtract(1, 2, 3)", Map.of()));
     }
 
     @Test
     public void validateRejectsUnbalancedParentheses() {
-        assertThrows(ExpressionValidationException.class,
-                () -> ExpressionIndicator.validate("SMA(Close, 2", Map.of()));
+        assertThrows(ExpressionValidationException.class, () -> ExpressionIndicator.validate("SMA(Close, 2", Map.of()));
         assertThrows(ExpressionValidationException.class,
                 () -> ExpressionIndicator.validate("SMA(Close, 2))", Map.of()));
     }
@@ -236,10 +240,8 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
 
     @Test
     public void compileRejectsInvalidPeriod() {
-        assertThrows(ExpressionValidationException.class,
-                () -> new ExpressionIndicator(series, "SMA(Close, 0)"));
-        assertThrows(ExpressionValidationException.class,
-                () -> new ExpressionIndicator(series, "SMA(Close, 2.5)"));
+        assertThrows(ExpressionValidationException.class, () -> new ExpressionIndicator(series, "SMA(Close, 0)"));
+        assertThrows(ExpressionValidationException.class, () -> new ExpressionIndicator(series, "SMA(Close, 2.5)"));
     }
 
     // --------------------------------------------------------- extensibility
@@ -289,11 +291,13 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
         }
     }
 
-    // ---------------------------------------------------------- NSTRDIND functional forms
+    // ---------------------------------------------------------- NSTRDIND
+    // functional forms
 
     @Test
     public void nstrdindOperatorFunctionForms() {
-        // "A>B" is one function-name token with its two operands in parentheses; equals the word form.
+        // "A>B" is one function-name token with its two operands in parentheses; equals
+        // the word form.
         Indicator<Num> gt = new ExpressionIndicator(series, "A>B(Close, SMA(Close, 3))");
         Indicator<Num> gtRef = new ExpressionIndicator(series, "Greater(Close, SMA(Close, 3))");
         Indicator<Num> ge = new ExpressionIndicator(series, "A>=B(Close, SMA(Close, 3))");
@@ -311,9 +315,9 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
             assertNumEquals(sumRef.getValue(i), sum.getValue(i));
             assertNumEquals(prodRef.getValue(i), prod.getValue(i));
         }
-        // logic stays And/Or/Not and nests the A>B comparisons; must equal the word-function form
-        Indicator<Num> logic = new ExpressionIndicator(series,
-                "And(A>B(Close, SMA(Close, 3)), A<B(Close, 1000))");
+        // logic stays And/Or/Not and nests the A>B comparisons; must equal the
+        // word-function form
+        Indicator<Num> logic = new ExpressionIndicator(series, "And(A>B(Close, SMA(Close, 3)), A<B(Close, 1000))");
         Indicator<Num> logicRef = new ExpressionIndicator(series,
                 "And(Greater(Close, SMA(Close, 3)), Less(Close, 1000))");
         for (int i = 3; i <= series.getEndIndex(); i++) {
@@ -337,5 +341,104 @@ public class ExpressionIndicatorTest extends AbstractIndicatorTest<Indicator<Num
             assertNumEquals(wmaRef.getValue(i), wma.getValue(i));
             assertNumEquals(vwmaRef.getValue(i), vwma.getValue(i));
         }
+    }
+
+    // --------------------------------------------------------- forms (overloads)
+
+    @Test
+    public void everyDocumentedFormOfAMultiFormFunctionIsValid() {
+        String[] expressions = { "MACD(Close)", "MACD(Close, 12, 26)", "MACDSignal(Close, 9)",
+                "MACDSignal(Close, 9, 12, 26)", "PPO(Close)", "PPO(Close, 12, 26)", "KAMA(Close)", "KAMA(Close, 10)",
+                "KAMA(Close, 10, 30)", "BollingerUpper(Close, 20)", "BollingerUpper(Close, 20, 2.5)",
+                "BollingerLower(Close, 20)", "BollingerLower(Close, 20, 2.5)", "BollingerBandWidth(Close, 20)",
+                "BollingerBandWidth(Close, 20, 2.5)", "Lag(Close)", "Lag(Close, 3)", "Sum(Close, 3)", "SuperTrend()",
+                "SuperTrend(10, 2.5)", "ATR(14)", "ATR(TR(), 14)", "DonchianUpper(20)", "DonchianMiddle(20)",
+                "DonchianLower(20)", "MFI(14)", "OBV()", "Pow(Close, 2)", "Add(1, 2, 3)", "Multiply(Close, 2, 3)", };
+        for (String expression : expressions) {
+            ExpressionIndicator.validate(expression, Map.of());
+        }
+    }
+
+    @Test
+    public void validateRejectsAritiesBetweenTheForms() {
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("MACD(Close, 9)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("PPO(Close, 12)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("MACDSignal(Close)", Map.of()));
+        assertThrows(ExpressionValidationException.class, () -> ExpressionIndicator.validate("KAMA()", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("BollingerUpper(Close)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("SuperTrend(10)", Map.of()));
+    }
+
+    @Test
+    public void arityErrorListsEveryFormOfTheFunction() {
+        ExpressionValidationException e = assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("MACD(Close, 9)", Map.of()));
+        assertTrue(e.getMessage().contains("MACD(x)"));
+        assertTrue(e.getMessage().contains("MACD(x, n, n)"));
+    }
+
+    @Test
+    public void validateRejectsSeriesWhereAConstantIsExpected() {
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("SMA(Close, RSI(Close, 14))", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("SuperTrend(RSI(Close, 14), 2)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("Pow(Close, SMA(Close, 3))", Map.of()));
+    }
+
+    @Test
+    public void compileRejectsPeriodThatIsNotAPositiveInteger() {
+        assertThrows(ExpressionValidationException.class, () -> new ExpressionIndicator(series, "Pow(Close, 0.5)"));
+        assertThrows(ExpressionValidationException.class, () -> new ExpressionIndicator(series, "Pow(Close, 0)"));
+    }
+
+    @Test
+    public void bareNameUsesTheFormWithoutArguments() {
+        Indicator<Num> bare = new ExpressionIndicator(series, "SuperTrend");
+        Indicator<Num> called = new ExpressionIndicator(series, "SuperTrend()");
+        for (int i = series.getBeginIndex(); i <= series.getEndIndex(); i++) {
+            assertNumEquals(called.getValue(i), bare.getValue(i));
+        }
+        assertThrows(ExpressionValidationException.class, () -> ExpressionIndicator.validate("SMA", Map.of()));
+    }
+
+    @Test
+    public void typedRegistrationDeclaresTheArgumentKinds() {
+        ExpressionFunction twiceSmoothed = (args, s) -> new SMAIndicator(
+                new SMAIndicator(args.get(0).indicator(), args.get(1).positiveInt()), args.get(1).positiveInt());
+        assertThrows(IllegalArgumentException.class,
+                () -> ExpressionIndicator.registerFunction("TestSmoothed", null, twiceSmoothed));
+        try {
+            ExpressionIndicator.registerFunction("TestSmoothed", "x,n", twiceSmoothed);
+        } catch (IllegalArgumentException alreadyRegistered) {
+            // another parameterized test case already registered this form
+        }
+        Indicator<Num> expected = new SMAIndicator(new SMAIndicator(new ClosePriceIndicator(series), 2), 2);
+        Indicator<Num> actual = new ExpressionIndicator(series, "TestSmoothed(Close, 2)");
+        assertNumEquals(expected.getValue(4), actual.getValue(4));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("TestSmoothed(Close, Close)", Map.of()));
+        assertThrows(ExpressionValidationException.class,
+                () -> ExpressionIndicator.validate("TestSmoothed(Close)", Map.of()));
+
+        // an additional form of a registered function is an overload ...
+        try {
+            ExpressionIndicator.registerFunction("TestSmoothed", "x,n,n",
+                    (args, s) -> new SMAIndicator(new SMAIndicator(args.get(0).indicator(), args.get(1).positiveInt()),
+                            args.get(2).positiveInt()));
+        } catch (IllegalArgumentException alreadyRegistered) {
+            // another parameterized test case already registered this form
+        }
+        assertNumEquals(expected.getValue(4), new ExpressionIndicator(series, "TestSmoothed(Close, 2, 2)").getValue(4));
+
+        // ... while a form that accepts the same arguments again is rejected
+        assertThrows(IllegalArgumentException.class,
+                () -> ExpressionIndicator.registerFunction("TestSmoothed", "x,n", twiceSmoothed));
     }
 }
